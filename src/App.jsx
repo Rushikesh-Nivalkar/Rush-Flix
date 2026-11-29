@@ -715,6 +715,7 @@ export default function App() {
                 friendsMedia={friendsMedia}
                 jsonCatalogueItems={jsonCatalogueItems}
                 onShowMore={(browse) => navigate("browse", browse)}
+                onOpenLibrary={() => navigate("history")}
               />
             )}
             {page === "browse" && selected && (

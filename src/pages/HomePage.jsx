@@ -12,7 +12,8 @@ import { homeGenreMemory, discoverPath } from "../utils/genreBrowse";
 import { isReleased, onlyReleased } from "../utils/release";
 import { focusAndShow } from "../utils/tvNav";
 
-const SHOW_MORE_ROW_TITLES = 11;
+// Every Home list: 9 titles + a Show More tile = 10 cards (5 fit on screen).
+const SHOW_MORE_ROW_TITLES = 9;
 
 
 
@@ -36,6 +37,7 @@ export default function HomePage({
   friendsMedia = [],
   jsonCatalogueItems = [],
   onShowMore,
+  onOpenLibrary,
 }) {
   // Browsing shows released titles only — the banner too (an upcoming film was
   // offering "Watch Now"). Continue Watching / Watchlist are the viewer's own, unfiltered.
@@ -294,7 +296,7 @@ export default function HomePage({
   // (once its row has loaded), instead of leaving the remote with nothing focused.
   useEffect(() => {
     const row = homeGenreMemory.focusShowMore;
-    if (!row || !(deduplicatedItems[row] || []).length) return;
+    if (!row) return;
     const t = setTimeout(() => {
       const tile = document.querySelector(`[data-show-more="${row}"]`);
       if (!tile) return;
@@ -302,16 +304,19 @@ export default function HomePage({
       focusAndShow(tile);
     }, 80);
     return () => clearTimeout(t);
-  }, [deduplicatedItems]);
+  }, [deduplicatedItems, inProgress.length, savedList.length]);
 
   // ── Row renderers ─────────────────────────────────────────────────────────
-  // "Show More" tile at the end of a row → full grid (BrowsePage). rowKey is also
-  // the deduplicatedItems key, so Back can put focus back on this tile.
+  // "Show More" tile at the end of a row → full grid (BrowsePage), or the Library
+  // for Continue Watching / My Watchlist (browse = { kind: "library" }).
+  // rowKey marks the tile so Back can put focus back on it.
   const renderShowMore = (rowKey, browse, sub) => {
-    if (!onShowMore || !browse) return null;
+    if (!browse) return null;
+    const toLibrary = browse.kind === "library";
+    if (toLibrary ? !onOpenLibrary : !onShowMore) return null;
     const open = () => {
       homeGenreMemory.focusShowMore = rowKey;
-      onShowMore(browse);
+      if (toLibrary) onOpenLibrary(); else onShowMore(browse);
     };
     return (
       <div
@@ -599,7 +604,7 @@ export default function HomePage({
             <div key="continue" className="section">
               <div className="section-title">Continue Watching</div>
               <div className="cards-row">
-                {inProgress.map((item) => {
+                {inProgress.slice(0, SHOW_MORE_ROW_TITLES).map((item) => {
                   const pk = item.media_type === "movie"
                     ? `movie_${item.id}`
                     : `tv_${item.id}_s${item.season}e${item.episode}`;
@@ -620,14 +625,18 @@ export default function HomePage({
                     />
                   );
                 })}
+                {inProgress.length > SHOW_MORE_ROW_TITLES &&
+                  renderShowMore("continue", { kind: "library" }, "All in progress")}
               </div>
             </div>
           );
         }
 
-        // Watchlist
+        // Watchlist (9 + Show More → Library, which lists everything saved)
         if (id === "watchlist") {
-          return renderCardRow("watchlist", "My Watchlist", savedList);
+          const more = savedList.length > SHOW_MORE_ROW_TITLES;
+          return renderCardRow("watchlist", "My Watchlist", savedList.slice(0, SHOW_MORE_ROW_TITLES),
+            more ? { more: { kind: "library" }, moreSub: "Your whole watchlist" } : {});
         }
 
         // Recently Added
