@@ -1,12 +1,18 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import MediaCard from "../components/MediaCard";
 import UpdateDialog from "../components/UpdateDialog";
+import TrailerModal from "../components/TrailerModal";
 import { PlayIcon, StarIcon, FilmIcon } from "../components/Icons";
 import { imgUrl, tmdbFetch } from "../utils/api";
 import { useRatings, getRatingForItem } from "../utils/useRatings";
 import { isRestricted } from "../utils/ageRating";
 import { loadHomeLayout } from "../utils/homeLayout";
 import { fetchPublicDomainMovies } from "../utils/archiveOrg";
+import { homeGenreMemory, discoverPath } from "../utils/genreBrowse";
+import { isReleased, onlyReleased } from "../utils/release";
+import { focusAndShow } from "../utils/tvNav";
+
+const SHOW_MORE_ROW_TITLES = 11;
 
 
 
@@ -29,18 +35,38 @@ export default function HomePage({
   personalMedia = [],
   friendsMedia = [],
   jsonCatalogueItems = [],
+  onShowMore,
 }) {
-  const hero = trending[0];
+  // Browsing shows released titles only — the banner too (an upcoming film was
+  // offering "Watch Now"). Continue Watching / Watchlist are the viewer's own, unfiltered.
+  const hero = useMemo(() => trending.find((t) => isReleased(t)), [trending]);
 
   const [similarItems, setSimilarItems] = useState([]);
   const [topRatedItems, setTopRatedItems] = useState([]);
   const [publicDomainItems, setPublicDomainItems] = useState([]);
   const [movieGenres, setMovieGenres] = useState([]);
   const [tvGenres, setTvGenres] = useState([]);
-  const [selectedMovieGenreId, setSelectedMovieGenreId] = useState(null);
-  const [selectedTvGenreId, setSelectedTvGenreId] = useState(null);
+  // Remembered for the session so Back from a title or the genre grid keeps the pick.
+  const [selectedMovieGenreId, setSelectedMovieGenreId] = useState(() => homeGenreMemory.movieGenreId);
+  const [selectedTvGenreId, setSelectedTvGenreId] = useState(() => homeGenreMemory.tvGenreId);
+  useEffect(() => { homeGenreMemory.movieGenreId = selectedMovieGenreId; }, [selectedMovieGenreId]);
+  useEffect(() => { homeGenreMemory.tvGenreId = selectedTvGenreId; }, [selectedTvGenreId]);
   const [genreMoviesItems, setGenreMoviesItems] = useState([]);
   const [genreSeriesItems, setGenreSeriesItems] = useState([]);
+
+  // Home only: focused cards widen and show details; "See trailer" opens the trailer here.
+  const [trailer, setTrailer] = useState(null); // { key, title, returnTo }
+  const openTrailer = useCallback((key, title) => {
+    const returnTo = document.activeElement?.closest?.(".card") || null;
+    setTrailer({ key, title, returnTo });
+  }, []);
+  const closeTrailer = useCallback(() => {
+    setTrailer((t) => {
+      if (t?.returnTo?.isConnected) setTimeout(() => focusAndShow(t.returnTo), 0);
+      return null;
+    });
+  }, []);
+  const expandProps = useMemo(() => ({ expandOnFocus: true, apiKey, onTrailer: openTrailer }), [apiKey, openTrailer]);
 
   const [layout] = useState(() => loadHomeLayout());
   const { order: rowOrder, visible: rowVisible } = layout;
@@ -107,14 +133,15 @@ export default function HomePage({
       tmdbFetch("/movie/now_playing?page=1", apiKey, { signal: ctrl.signal }),
       tmdbFetch("/tv/on_the_air?page=1", apiKey, { signal: ctrl.signal }),
     ]).then(([m, t]) => {
-      const movies = (m.results || []).slice(0, 10).map((i) => ({ ...i, media_type: "movie" }));
-      const tv = (t.results || []).slice(0, 10).map((i) => ({ ...i, media_type: "tv" }));
+      // Full first page of each (not 10) so the row still has 11 after cross-row dedup.
+      const movies = (m.results || []).map((i) => ({ ...i, media_type: "movie" }));
+      const tv = (t.results || []).map((i) => ({ ...i, media_type: "tv" }));
       const merged = [];
       for (let i = 0; i < Math.max(movies.length, tv.length); i++) {
         if (movies[i]) merged.push(movies[i]);
         if (tv[i]) merged.push(tv[i]);
       }
-      setNewReleasesItems(merged.slice(0, 20));
+      setNewReleasesItems(onlyReleased(merged));
     }).catch((e) => { if (e.name !== "AbortError") console.warn(e); });
     return () => ctrl.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -122,11 +149,11 @@ export default function HomePage({
 
   // ── Stable card arrays ────────────────────────────────────────────────────
   const trendingMovieItems = useMemo(
-    () => trending.slice(0, 20).map((i) => ({ ...i, media_type: "movie" })),
+    () => onlyReleased(trending).slice(0, 20).map((i) => ({ ...i, media_type: "movie" })),
     [trending],
   );
   const trendingTVItems = useMemo(
-    () => trendingTV.slice(0, 20).map((i) => ({ ...i, media_type: "tv" })),
+    () => onlyReleased(trendingTV).slice(0, 20).map((i) => ({ ...i, media_type: "tv" })),
     [trendingTV],
   );
 
@@ -157,7 +184,7 @@ export default function HomePage({
         }
       }
       merged.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
-      setSimilarItems(merged.slice(0, 20));
+      setSimilarItems(onlyReleased(merged).slice(0, 20));
     });
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -171,14 +198,14 @@ export default function HomePage({
       tmdbFetch("/movie/top_rated?page=1", apiKey, { signal: ctrl.signal }),
       tmdbFetch("/tv/top_rated?page=1", apiKey, { signal: ctrl.signal }),
     ]).then(([m, t]) => {
-      const movies = (m.results || []).slice(0, 10).map((i) => ({ ...i, media_type: "movie" }));
-      const tv = (t.results || []).slice(0, 10).map((i) => ({ ...i, media_type: "tv" }));
+      const movies = (m.results || []).map((i) => ({ ...i, media_type: "movie" }));
+      const tv = (t.results || []).map((i) => ({ ...i, media_type: "tv" }));
       const merged = [];
       for (let i = 0; i < Math.max(movies.length, tv.length); i++) {
         if (movies[i]) merged.push(movies[i]);
         if (tv[i]) merged.push(tv[i]);
       }
-      setTopRatedItems(merged);
+      setTopRatedItems(onlyReleased(merged));
     }).catch((e) => { if (e.name !== "AbortError") console.warn(e); });
     return () => ctrl.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -214,7 +241,7 @@ export default function HomePage({
     if (!apiKey || offline || !selectedMovieGenreId) return;
     let cancelled = false;
     tmdbFetch(
-      `/discover/movie?with_genres=${selectedMovieGenreId}&sort_by=vote_average.desc&vote_count.gte=100&page=1`,
+      discoverPath("movie", selectedMovieGenreId, 1),
       apiKey,
     ).then((d) => {
       if (!cancelled) setGenreMoviesItems((d.results || []).slice(0, 20).map((i) => ({ ...i, media_type: "movie" })));
@@ -228,7 +255,7 @@ export default function HomePage({
     if (!apiKey || offline || !selectedTvGenreId) return;
     let cancelled = false;
     tmdbFetch(
-      `/discover/tv?with_genres=${selectedTvGenreId}&sort_by=vote_average.desc&vote_count.gte=100&page=1`,
+      discoverPath("tv", selectedTvGenreId, 1),
       apiKey,
     ).then((d) => {
       if (!cancelled) setGenreSeriesItems((d.results || []).slice(0, 20).map((i) => ({ ...i, media_type: "tv" })));
@@ -238,37 +265,81 @@ export default function HomePage({
   }, [apiKey, offline, selectedTvGenreId]);
 
   // ── Cross-row deduplication (TMDB rows only, in display order) ───────────
+  // Rows with a Show More tile show SHOW_MORE_ROW_TITLES titles + the tile (12 tiles).
+  // Only titles actually shown count as "seen", so the ones cut from a row stay
+  // available to the rows below it.
   const deduplicatedItems = useMemo(() => {
     const seenIds = new Set();
-    const dedup = (items) => {
+    const dedup = (items, limit = Infinity) => {
       if (!items || items.length === 0) return [];
-      const out = items.filter((i) => {
-        const k = `${i.media_type || "movie"}_${i.id}`;
-        return !seenIds.has(k);
-      });
+      const out = items.filter((i) => !seenIds.has(`${i.media_type || "movie"}_${i.id}`)).slice(0, limit);
       out.forEach((i) => seenIds.add(`${i.media_type || "movie"}_${i.id}`));
       return out;
     };
+    const N = SHOW_MORE_ROW_TITLES;
     const result = {};
     for (const id of rowOrder) {
-      if (id === "recentlyAdded") result.recentlyAdded = dedup(newReleasesItems);
+      if (id === "recentlyAdded") result.recentlyAdded = dedup(newReleasesItems, N);
       else if (id === "similar") result.similar = dedup(similarItems);
-      else if (id === "trendingMovies") result.trendingMovies = dedup(trendingMovieItems);
-      else if (id === "trendingTV") result.trendingTV = dedup(trendingTVItems);
-      else if (id === "topRated") result.topRated = dedup(topRatedItems);
-      else if (id === "genreMovies") result.genreMovies = dedup(genreMoviesItems);
-      else if (id === "genreSeries") result.genreSeries = dedup(genreSeriesItems);
+      else if (id === "trendingMovies") result.trendingMovies = dedup(trendingMovieItems, N);
+      else if (id === "trendingTV") result.trendingTV = dedup(trendingTVItems, N);
+      else if (id === "topRated") result.topRated = dedup(topRatedItems, N);
+      else if (id === "genreMovies") result.genreMovies = dedup(genreMoviesItems, N);
+      else if (id === "genreSeries") result.genreSeries = dedup(genreSeriesItems, N);
     }
     return result;
   }, [rowOrder, newReleasesItems, similarItems, trendingMovieItems, trendingTVItems, topRatedItems, genreMoviesItems, genreSeriesItems]);
 
+  // Back from the genre grid: put focus back on the Show More tile that opened it
+  // (once its row has loaded), instead of leaving the remote with nothing focused.
+  useEffect(() => {
+    const row = homeGenreMemory.focusShowMore;
+    if (!row || !(deduplicatedItems[row] || []).length) return;
+    const t = setTimeout(() => {
+      const tile = document.querySelector(`[data-show-more="${row}"]`);
+      if (!tile) return;
+      homeGenreMemory.focusShowMore = null;
+      focusAndShow(tile);
+    }, 80);
+    return () => clearTimeout(t);
+  }, [deduplicatedItems]);
+
   // ── Row renderers ─────────────────────────────────────────────────────────
+  // "Show More" tile at the end of a row → full grid (BrowsePage). rowKey is also
+  // the deduplicatedItems key, so Back can put focus back on this tile.
+  const renderShowMore = (rowKey, browse, sub) => {
+    if (!onShowMore || !browse) return null;
+    const open = () => {
+      homeGenreMemory.focusShowMore = rowKey;
+      onShowMore(browse);
+    };
+    return (
+      <div
+        className="card show-more-card"
+        tabIndex={0}
+        data-focusable
+        data-show-more={rowKey}
+        role="button"
+        aria-label={`Show more: ${sub}`}
+        onClick={open}
+        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); open(); } }}
+      >
+        <span className="show-more-icon" aria-hidden="true">›</span>
+        <span className="show-more-label">Show More</span>
+        <span className="show-more-sub">{sub}</span>
+      </div>
+    );
+  };
+
   const renderGenreRow = (key, title, items, genres, selectedId, onSelectGenre) => {
     if (!genres || genres.length === 0) return null;
     const idx = genres.findIndex((g) => g.id === selectedId);
     const currentName = genres[idx]?.name || "";
     const cyclePrev = (e) => { e.stopPropagation(); onSelectGenre(genres[(idx - 1 + genres.length) % genres.length].id); };
     const cycleNext = (e) => { e.stopPropagation(); onSelectGenre(genres[(idx + 1) % genres.length].id); };
+    const more = selectedId != null
+      ? { kind: "genre", type: key === "genreSeries" ? "tv" : "movie", genreId: selectedId, genreName: currentName }
+      : null;
     return (
       <div key={key} className="section">
         <div className="section-title" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -325,7 +396,7 @@ export default function HomePage({
               const type = item.media_type === "tv" ? "tv" : "movie";
               const rd = enrichedRatingsMap[`${type}_${item.id}`] || {};
               return (
-                <MediaCard
+                <MediaCard {...expandProps}
                   key={`${item.media_type}_${item.id}`}
                   item={item}
                   onClick={() => onSelect(item)}
@@ -338,6 +409,7 @@ export default function HomePage({
                 />
               );
             })}
+            {renderShowMore(key, more, `All ${currentName}`)}
           </div>
         ) : (
           <div style={{ color: "var(--text3)", fontSize: 13, padding: "16px 0" }}>Loading…</div>
@@ -360,7 +432,7 @@ export default function HomePage({
             const rk = `${type}_${item.id}`;
             const rd = enrichedRatingsMap[rk] || {};
             return (
-              <MediaCard
+              <MediaCard {...expandProps}
                 key={`${item.media_type}_${item.id}`}
                 item={item}
                 onClick={() => onSelect(item)}
@@ -373,12 +445,13 @@ export default function HomePage({
               />
             );
           })}
+          {opts.more && renderShowMore(key, opts.more, opts.moreSub || "See the full list")}
         </div>
       </div>
     );
   };
 
-  const renderCarouselOrList = (key, title, titleHighlight, items) => {
+  const renderCarouselOrList = (key, title, titleHighlight, items, opts = {}) => {
     if (!items || items.length === 0) return null;
     return (
       <div key={key} className="section">
@@ -390,7 +463,7 @@ export default function HomePage({
             const type = item.media_type === "tv" ? "tv" : "movie";
             const rd = enrichedRatingsMap[`${type}_${item.id}`] || {};
             return (
-              <MediaCard
+              <MediaCard {...expandProps}
                 key={`${item.media_type}_${item.id}`}
                 item={item}
                 onClick={() => onSelect(item)}
@@ -403,6 +476,7 @@ export default function HomePage({
               />
             );
           })}
+          {opts.more && renderShowMore(key, opts.more, opts.moreSub || "See the full list")}
         </div>
       </div>
     );
@@ -455,6 +529,9 @@ export default function HomePage({
             Not Now
           </button>
         </div>
+      )}
+      {trailer && (
+        <TrailerModal trailerKey={trailer.key} title={trailer.title} onClose={closeTrailer} />
       )}
       {showUpdateDialog && updateInfo && (
         <UpdateDialog
@@ -529,7 +606,7 @@ export default function HomePage({
                   const r = getRating(item);
                   const restr = itemRestricted(item);
                   return (
-                    <MediaCard
+                    <MediaCard {...expandProps}
                       key={`${item.media_type}_${item.id}`}
                       item={item}
                       onClick={() => onSelect(item)}
@@ -555,7 +632,8 @@ export default function HomePage({
 
         // Recently Added
         if (id === "recentlyAdded") {
-          return renderCardRow("recentlyAdded", "Recently Added", deduplicatedItems.recentlyAdded || []);
+          return renderCardRow("recentlyAdded", "Recently Added", deduplicatedItems.recentlyAdded || [],
+            { more: { kind: "feed", feed: "recentlyAdded" }, moreSub: "All new releases" });
         }
 
         // Shared Library (cross-profile)
@@ -611,17 +689,20 @@ export default function HomePage({
 
         // Trending Movies
         if (id === "trendingMovies") {
-          return renderCarouselOrList("trendingMovies", "Trending Movies", null, deduplicatedItems.trendingMovies || []);
+          return renderCarouselOrList("trendingMovies", "Trending Movies", null, deduplicatedItems.trendingMovies || [],
+            { more: { kind: "feed", feed: "trendingMovies" }, moreSub: "All trending movies" });
         }
 
         // Trending Series
         if (id === "trendingTV") {
-          return renderCarouselOrList("trendingTV", "Trending Series", null, deduplicatedItems.trendingTV || []);
+          return renderCarouselOrList("trendingTV", "Trending Series", null, deduplicatedItems.trendingTV || [],
+            { more: { kind: "feed", feed: "trendingTV" }, moreSub: "All trending series" });
         }
 
         // Top Rated
         if (id === "topRated") {
-          return renderCarouselOrList("topRated", "Top Rated", null, deduplicatedItems.topRated || []);
+          return renderCarouselOrList("topRated", "Top Rated", null, deduplicatedItems.topRated || [],
+            { more: { kind: "feed", feed: "topRated" }, moreSub: "All top rated" });
         }
 
         // Genre rows

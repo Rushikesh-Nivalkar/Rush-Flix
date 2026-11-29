@@ -8,6 +8,17 @@ import {
   RatingShieldIcon,
   RatingLockIcon,
 } from "./Icons";
+import CardExpand from "./CardExpand";
+import { pinInRow } from "../utils/tvNav";
+import { metaLine, loadCardExtras } from "../utils/cardExtras";
+import { tmdbFetch } from "../utils/api";
+
+// Home page only: a focused card widens to ~3 cards and shows details (CardExpand).
+const EXPAND_DELAY_MS = 350;
+const WARM_DELAY_MS = 120;
+// Match the CSS transitions in tv.css (.cards-row .card / .card--expanded).
+const EXPAND_MS = 450;
+const COLLAPSE_MS = 340;
 
 const MediaCard = memo(function MediaCard({
   item,
@@ -19,7 +30,61 @@ const MediaCard = memo(function MediaCard({
   ageRating,
   restricted,
   isUpNext,
+  expandOnFocus = false,
+  apiKey,
+  onTrailer,
 }) {
+  // expanded = card is wide; detailsShown = details mounted (they stay mounted
+  // while the card narrows again so they can fade out instead of vanishing).
+  const [expanded, setExpanded] = useState(false);
+  const [detailsShown, setDetailsShown] = useState(false);
+  const expandTimer = useRef(null);
+  const leaveTimer = useRef(null);
+  const warmTimer = useRef(null);
+  const cardRef = useRef(null);
+  const canExpand = expandOnFocus && !restricted && !item.isCustom && !item.isArchive;
+
+  useEffect(() => () => {
+    clearTimeout(expandTimer.current); clearTimeout(leaveTimer.current); clearTimeout(warmTimer.current);
+  }, []);
+
+  const onCardFocus = useCallback(() => {
+    if (!canExpand || expanded) return;
+    // Warm up while we wait (only if focus rests briefly, not while scrolling fast):
+    // details request + backdrop image, so the card opens complete.
+    clearTimeout(warmTimer.current);
+    warmTimer.current = setTimeout(() => {
+      if (apiKey && item.id) {
+        loadCardExtras(item.media_type === "tv" ? "tv" : "movie", item.id, (p) => tmdbFetch(p, apiKey)).catch(() => {});
+      }
+      if (item.backdrop_path) new Image().src = imgUrl(item.backdrop_path, "w780");
+    }, WARM_DELAY_MS);
+    clearTimeout(expandTimer.current);
+    expandTimer.current = setTimeout(() => {
+      clearTimeout(leaveTimer.current);
+      setDetailsShown(true);
+      setExpanded(true);
+    }, EXPAND_DELAY_MS);
+  }, [canExpand, expanded, apiKey, item.id, item.media_type, item.backdrop_path]);
+
+  // Stay wide while focus is anywhere inside the card (e.g. on "See trailer").
+  const onCardBlur = useCallback((e) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    clearTimeout(warmTimer.current);
+    clearTimeout(expandTimer.current);
+    setExpanded(false);
+    clearTimeout(leaveTimer.current);
+    leaveTimer.current = setTimeout(() => setDetailsShown(false), COLLAPSE_MS);
+  }, []);
+
+  // While it widens, keep the card inside the row frame by frame (pinInRow), so
+  // at the end of a row it opens leftwards in one smooth motion — no catch-up
+  // scroll afterwards.
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!expanded || !el) return;
+    return pinInRow(el, EXPAND_MS + 150);
+  }, [expanded]);
   const title = item.title || item.name;
   const year = (item.release_date || item.first_air_date || "").slice(0, 4);
   const isTV = item.media_type === "tv";
@@ -82,14 +147,18 @@ const MediaCard = memo(function MediaCard({
   return (
     <>
       <div
-        className={`card${isWatched ? " ep-watched" : ""}${isUnreleased ? " card--unreleased" : ""}`}
+        ref={cardRef}
+        className={`card${isWatched ? " ep-watched" : ""}${isUnreleased ? " card--unreleased" : ""}${expanded ? " card--expanded" : ""}`}
         tabIndex={0}
         data-focusable
         onClick={onClick}
-        onKeyDown={(e) => e.key === "Enter" && onClick?.()}
+        onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onClick?.()}
         onContextMenu={isUnreleased ? undefined : openMenu}
+        onFocus={canExpand ? onCardFocus : undefined}
+        onBlur={canExpand ? onCardBlur : undefined}
       >
         <div className="card-poster">
+          {detailsShown && <CardExpand item={item} apiKey={apiKey} onTrailer={onTrailer} leaving={!expanded} />}
           {item.poster_path ? (
             <img
               src={imgUrl(item.poster_path, "w342")}
@@ -149,7 +218,7 @@ const MediaCard = memo(function MediaCard({
             {title}
           </div>
           <div className="card-year">
-            {year} · {isTV ? "Series" : "Movie"}
+            {expanded ? metaLine(item) : `${year} · ${isTV ? "Series" : "Movie"}`}
           </div>
         </div>
         <span

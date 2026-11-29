@@ -147,9 +147,12 @@ LG only lets you install your own apps through its **Developer Mode**, and you n
 ## What Rush Flix can do
 
 - **Browse & search** trending movies and TV shows, with posters, ratings, cast, trailers and "more like this". Anime gets richer details from [AniList](https://anilist.co/).
+- **Preview without opening.** On the Home page, a title you rest on widens to show its backdrop, cast, description and a **See trailer** button. Browsing lists only show titles that are already released.
+- **Backup servers.** If the main player (Cineby) doesn't start a title, the Android app moves to the next server by itself (Vidrock, VixSrc, VidNest) at the same spot. Change server yourself any time: on a TV press **Back** while it's loading, or **hold Down** while it plays; on a phone tap the server label. LG TVs and browsers get a **Server** button.
+- **Show More on every list.** At the end of the home Recently Added, Trending Movies, Trending Series, Top Rated and genre rows (Action, Crime…), **Show More** opens the full list. More load as you scroll down, and Back returns you to the same spot.
 - **Pick up where you left off.** Continue Watching remembers the exact second, plus a Watchlist and Watch History.
 - **Profiles** for everyone in the house (plus a Guest mode), each with their own progress and lists.
-- **TV-first controls:** everything works with the remote, including play/pause, ±10 s skip, an episode list while watching, and a Next Episode button.
+- **TV-first controls:** everything works with the remote, including play/pause, ±10 s skip, an episode list while watching, and a Next Episode button. The menu sits on the left as a slim icon strip: press Left from the start of a row to open it.
 - **Resume or start over (Android):** part-watched movies and episodes let you pick up where you left off or start from the beginning.
 - **Autoplay next episode (Android):** series keep playing like Netflix. After 3 episodes in a row without touching the remote, the next one waits behind *Are you still watching?*
 - **Live TV** from free [iptv-org](https://github.com/iptv-org/iptv) channels: search, filter by country, category or language, hide adult channels, and see the region when a channel is geo-blocked.
@@ -162,8 +165,8 @@ LG only lets you install your own apps through its **Developer Mode**, and you n
 
 - **No downloads** or offline viewing.
 - **Some titles won't play.** Streaming exclusives (Netflix/Disney+/Amazon originals) often have no working stream, and new releases can take a while to appear.
-- **One player.** Rush Flix plays through the Cineby player. If Cineby is down, nothing plays until it's back. The Android app follows Cineby automatically if it moves to a new web address.
-- **No audio-language or quality choice.** That's decided by the player.
+- **Players are third-party.** Rush Flix plays through Cineby, with Vidrock, VixSrc and VidNest as backups. If all four are down, nothing plays until one is back. The Android app follows Cineby automatically if it moves to a new web address.
+- **No single audio-language or quality menu.** That's decided by each player; switching server is the way to try a different language or quality.
 - **No subtitles for normal movies/shows.** Subtitles only work for your own direct video links.
 - **Ads inside the player:** the Android app (TV, phone, Fire TV) has a built-in ad blocker — pop-ups, ad overlays (like fake "Confirm you're not a robot" QR codes) and trackers are blocked. New ad networks appear all the time, so one may occasionally slip through until the next update. On LG TVs and in browsers, ads may still appear.
 - **Live TV:** many channels are region-locked (a VPN on your router helps), and there's no TV guide or recording.

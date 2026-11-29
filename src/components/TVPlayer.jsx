@@ -1,6 +1,9 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { storage, STORAGE_KEYS, getCurrentPStore } from "../utils/storage";
-import { getSourceUrl, checkSourceRedirect, saveSourceRedirect } from "../utils/api";
+import {
+  getSourceUrl, checkSourceRedirect, saveSourceRedirect,
+  getServerUrls, serverForUrl, rememberGoodServer,
+} from "../utils/api";
 import { fetchAniSkipTimings } from "../utils/aniSkip";
 import { fetchSubtitleUrl, revokeSubtitleUrl } from "../utils/subtitleFetch";
 import { SUBTITLE_LANGUAGES } from "../utils/subtitles";
@@ -280,16 +283,34 @@ export default function TVPlayer({
     console.log(`[RF] state url="${url}" mode=${mode} bridge=${!!window.RushFlixBridge} skipGate=${skipGate} iframeActive=${iframeActive}`);
   }, [url, mode, skipGate, iframeActive]);
 
+  // Backup servers: the built-in player (Cineby URL for this title) gets the full
+  // server list; custom URLs (Sources, direct links) stay single.
+  // Frozen per title/episode: remembering a good server must not reorder the list
+  // under a server that's already playing.
+  const servers = useMemo(
+    () => (tmdbId && serverForUrl(url) === "cineby" ? getServerUrls(mediaType, tmdbId, season, episode) : null),
+    [url, tmdbId, mediaType, season, episode],
+  );
+  const [serverIdx, setServerIdx] = useState(0);
+  const [showServers, setShowServers] = useState(false);
+  useEffect(() => { setServerIdx(0); setShowServers(false); }, [url]);
+  const iframeSrc = servers ? servers[Math.min(serverIdx, servers.length - 1)].url : url;
+
   // Open native overlay WebView when an embed URL is active (APK only).
   // Falls back gracefully — browser keeps using the <iframe> below.
+  // With servers, Android switches to the next one by itself if nothing plays.
   useEffect(() => {
     if (mode !== "iframe" || !url) return;
     const bridge = window.RushFlixBridge;
     if (!bridge) return;
     const seekTo = initialTimestamp > 30 ? Math.floor(initialTimestamp) : 0;
-    bridge.openPlayer(url, seekTo);
+    if (servers && typeof bridge.openPlayerServers === "function") {
+      bridge.openPlayerServers(JSON.stringify(servers), seekTo);
+    } else {
+      bridge.openPlayer(url, seekTo);
+    }
     return () => { try { bridge.closePlayer(); } catch {} };
-  }, [url, mode]); // initialTimestamp excluded — don't re-seek on prop update
+  }, [url, mode]); // initialTimestamp / servers excluded — don't reopen on prop update
 
   // Listen for progress and player-closed messages from the native bridge.
   // rushflix_progress: relayed by RushFlixProgress JavascriptInterface every 5s.
@@ -311,6 +332,10 @@ export default function TVPlayer({
       }
       if (d.type === "rushflix_episode") {
         onEpisodeChange?.(d.season, d.episode);
+      }
+      // A server actually played → start with it for the rest of this session.
+      if (d.type === "rushflix_server_ok" && typeof d.id === "string") {
+        rememberGoodServer(d.id);
       }
     };
     window.addEventListener("message", handler);
@@ -470,7 +495,7 @@ export default function TVPlayer({
         }}>
           <div style={{ color: "#ff0", marginBottom: 6, fontWeight: "bold" }}>[RF DEBUG] — D to hide</div>
           <div>mode: <b>{mode}</b></div>
-          <div>source: <b>{activeSource}</b></div>
+          <div>source: <b>{servers ? servers[serverIdx]?.name : (serverForUrl(url) || "custom")}</b></div>
           <div>skipGate: <b>{String(skipGate)}</b></div>
           <div>iframeActive: <b>{String(iframeActive)}</b></div>
           <div>bridge: <b>{String(!!window.RushFlixBridge)}</b></div>
@@ -680,12 +705,44 @@ export default function TVPlayer({
         <div className="tv-iframe-wrap">
           {!window.RushFlixBridge && (
             <iframe
+              key={iframeSrc}
               ref={iframeRef}
               className="tv-iframe"
-              src={url}
+              src={iframeSrc}
               allow="autoplay; fullscreen; picture-in-picture"
               onLoad={handleIframeLoad}
             />
+          )}
+          {/* LG / browser: can't see inside the player to switch by itself, so a
+              Server button is always there. (Android has its own native menu.) */}
+          {!window.RushFlixBridge && servers && servers.length > 1 && (
+            <div className="server-switch">
+              <button
+                className="server-switch-btn tv-focusable"
+                tabIndex={0}
+                onClick={() => setShowServers((v) => !v)}
+              >
+                Server: {servers[serverIdx]?.name}
+              </button>
+              {showServers && (
+                <div className="server-switch-list" data-nav-trap>
+                  {servers.map((s, i) => (
+                    <button
+                      key={s.id}
+                      className={`server-switch-item tv-focusable${i === serverIdx ? " current" : ""}`}
+                      tabIndex={0}
+                      onClick={() => {
+                        setServerIdx(i);
+                        setShowServers(false);
+                        rememberGoodServer(s.id);
+                      }}
+                    >
+                      {i === serverIdx ? "▶ " : ""}{s.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           )}
         </div>
       )}

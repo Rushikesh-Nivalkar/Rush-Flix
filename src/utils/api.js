@@ -152,6 +152,45 @@ export const getSourceUrl = (type, id, season, ep) =>
     ? `${getBase()}/movie/${id}`
     : `${getBase()}/tv/${id}/${season}/${ep}`;
 
+// ── Backup servers ───────────────────────────────────────────────────────────
+// Cineby first, then backups that take the same TMDB-id URLs and played in a
+// test on 2026-11-29 (FMHY-listed embed players). Android switches automatically
+// when a server doesn't start (MainActivity); LG / browser get a Server button.
+export const SERVERS = [
+  { id: "cineby", name: "Cineby" },                        // base = getBase() (follows redirects)
+  { id: "vidrock", name: "Vidrock", base: "https://vidrock.net" },
+  { id: "vixsrc", name: "VixSrc", base: "https://vixsrc.to" },
+  { id: "vidnest", name: "VidNest", base: "https://vidnest.fun" },
+];
+
+// Session memory: the last server that actually played goes first next time,
+// so a dead Cineby doesn't cost a wait on every title. Resets when the app restarts.
+let _lastGoodServer = null;
+export const rememberGoodServer = (id) => {
+  if (SERVERS.some((s) => s.id === id)) _lastGoodServer = id;
+};
+export const lastGoodServer = () => _lastGoodServer;
+
+export function getServerUrls(type, id, season, ep, preferred = _lastGoodServer) {
+  const path = type === "movie" ? `/movie/${id}` : `/tv/${id}/${season}/${ep}`;
+  const list = SERVERS.map((s) => ({ id: s.id, name: s.name, url: `${s.base || getBase()}${path}` }));
+  const i = list.findIndex((s) => s.id === preferred);
+  return i > 0 ? [list[i], ...list.slice(0, i), ...list.slice(i + 1)] : list;
+}
+
+// Which server a player URL belongs to (null for custom / unknown URLs).
+export function serverForUrl(url) {
+  try {
+    const host = new URL(url).host;
+    const cineHost = new URL(getBase()).host;
+    if (host === cineHost) return "cineby";
+    const s = SERVERS.find((x) => x.base && new URL(x.base).host === host);
+    return s ? s.id : null;
+  } catch {
+    return null;
+  }
+}
+
 // ── AniList API (anime metadata) ──────────────────────────────────────────────
 const ANILIST_API = "https://graphql.anilist.co";
 

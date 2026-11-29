@@ -1,255 +1,152 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { CloseIcon, ExternalLinkIcon } from "./Icons";
+import { createPortal } from "react-dom";
+import { CloseIcon } from "./Icons";
 import { storage } from "../utils/storage";
+import { trailerSources } from "../utils/trailerSources";
+
+// Trailer player: a plain <iframe>, so it works in the Android app (phone + TV),
+// the LG webOS app and the browser. (The old version used Electron's <webview>
+// tag, which doesn't exist on those platforms — it stayed on "Loading…".)
+//
+// Sources, in order (utils/trailerSources.js):
+//   1. YouTube privacy-enhanced player (youtube-nocookie.com) — talks to us via
+//      the IFrame API, so we know when it's ready, fails, or ends.
+//   2. Invidious (YouTube front-ends, as listed on fmhy.net) — the Settings choice
+//      first, then fallbacks. No API, so these are shown as soon as they load.
+// A source that errors or doesn't start within LOAD_TIMEOUT_MS is skipped.
 
 export const DEFAULT_INVIDIOUS_BASE = "https://inv.nadeko.net";
 
-const FALLBACK_INSTANCES = [
-  "https://invidious.privacyredirect.com",
-  "https://inv.tux.pizza",
-  "https://yt.cdaut.de",
-  "https://invidious.lunar.icu",
-  "https://invidious.protokolla.fi",
-  "https://invidious.nerdvpn.de",
-  "https://iv.melmac.space",
-  "https://invidious.perennialte.ch",
-];
-
 export function getInvidiousBase() {
-  return (storage.get("invidiousBase") || DEFAULT_INVIDIOUS_BASE).replace(
-    /\/$/,
-    "",
-  );
+  return (storage.get("invidiousBase") || DEFAULT_INVIDIOUS_BASE).replace(/\/$/, "");
 }
 
-const DETECT_BOT_JS = `
-(function() {
-  var title = (document.title || '').toLowerCase()
-  var body  = (document.body  && document.body.innerText || '').toLowerCase()
-  var botKeywords = ['verifying', 'antibot', 'challenge', 'ddos', 'please wait', 'checking your browser', 'just a moment']
-  var isBot = botKeywords.some(function(k) { return title.includes(k) || body.includes(k) })
-  isBot
-})()
-`;
-
-// Hide the built-in Invidious button, detect video end
-const SETUP_JS = `
-(function() {
-  if (window.__trailerSetup) return
-  window.__trailerSetup = true
-
-  // Hide the "Watch on Invidious" button inside the player
-  var style = document.createElement('style')
-  style.textContent = '.player-container .invidious-link, a[href*="/watch"], .vjs-invidious-button { display: none !important; }'
-  document.head.appendChild(style)
-
-  // Detect video end and notify host
-  var attachEnded = function() {
-    var video = document.querySelector('video')
-    if (!video) return false
-    video.addEventListener('ended', function() {
-      window.__trailerEnded = true
-    })
-    return true
-  }
-  if (!attachEnded()) {
-    var obs = new MutationObserver(function() { if (attachEnded()) obs.disconnect() })
-    obs.observe(document.body, { childList: true, subtree: true })
-  }
-})()
-`;
+const LOAD_TIMEOUT_MS = 8000;
+const YT_ORIGINS = ["https://www.youtube-nocookie.com", "https://www.youtube.com"];
 
 export default function TrailerModal({ trailerKey, title, onClose }) {
-  const webviewRef = useRef(null);
-  const [currentSrc, setCurrentSrc] = useState(null);
-  const [statusMsg, setStatusMsg] = useState("Loading trailer…");
+  const sources = useRef(trailerSources(trailerKey, getInvidiousBase(), window.location.origin)).current;
+  const [idx, setIdx] = useState(0);
+  const [status, setStatus] = useState("Loading trailer…");
   const [failed, setFailed] = useState(false);
-  const instanceIndexRef = useRef(-1);
+  const [paused, setPaused] = useState(false);
+  const frameRef = useRef(null);
+  const closeRef = useRef(null);
+  const src = sources[idx];
 
-  const tryNextInstance = useCallback(() => {
-    const preferred = getInvidiousBase();
-    const list = [
-      preferred,
-      ...FALLBACK_INSTANCES.filter((i) => i !== preferred),
-    ];
-    instanceIndexRef.current += 1;
-    const idx = instanceIndexRef.current;
-    if (idx >= list.length) {
-      setFailed(true);
-      setStatusMsg(
-        "All Invidious instances failed. Try setting a custom instance in Settings.",
-      );
-      return;
-    }
-    const instance = list[idx];
-    const label = instance.replace(/^https?:\/\//, "");
-    setStatusMsg(idx === 0 ? "Loading trailer…" : `Trying ${label}…`);
-    setCurrentSrc(`${instance}/embed/${trailerKey}?autoplay=1&listen=0`);
-  }, [trailerKey]);
+  const next = useCallback(() => {
+    setIdx((i) => {
+      if (i + 1 >= sources.length) {
+        setFailed(true);
+        setStatus("This trailer isn't available right now.");
+        return i;
+      }
+      setStatus("Trying another source…");
+      return i + 1;
+    });
+  }, [sources.length]);
 
+  // Back (Android remote/phone) and Escape close the trailer.
   useEffect(() => {
-    instanceIndexRef.current = -1;
-    tryNextInstance();
-  }, [tryNextInstance]);
-
-  useEffect(() => {
-    const handler = (e) => {
-      if (e.key === "Escape") onClose();
+    const prev = window.__dialogClose;
+    window.__dialogClose = onClose;
+    const onKey = (e) => { if (e.key === "Escape" || e.key === "GoBack") { e.preventDefault(); onClose(); } };
+    window.addEventListener("keydown", onKey);
+    setTimeout(() => closeRef.current?.focus({ preventScroll: true }), 50);
+    return () => {
+      window.__dialogClose = prev;
+      window.removeEventListener("keydown", onKey);
     };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
   }, [onClose]);
 
-  // Open current video on Invidious in system browser
-  const openInBrowser = () => {
-    const preferred = getInvidiousBase();
-    const url = `${preferred}/watch?v=${trailerKey}`;
-    window.electron?.openExternal(url);
+  // Give up on a source that hasn't started (status still showing) in time.
+  const statusRef = useRef(status);
+  statusRef.current = status;
+  useEffect(() => {
+    if (failed || !src) return;
+    setPaused(false);
+    const t = setTimeout(() => { if (statusRef.current) next(); }, LOAD_TIMEOUT_MS);
+    return () => clearTimeout(t);
+  }, [idx, failed, src, next]);
+
+  // YouTube IFrame API messages: ready / playing / ended / error.
+  useEffect(() => {
+    if (!src || src.kind !== "youtube") return;
+    const onMsg = (e) => {
+      if (!YT_ORIGINS.includes(e.origin) || e.source !== frameRef.current?.contentWindow) return;
+      let d = e.data;
+      if (typeof d === "string") { try { d = JSON.parse(d); } catch { return; } }
+      if (!d || typeof d !== "object") return;
+      if (d.event === "onReady") setStatus(null);
+      if (d.event === "onError") next();                         // 100/101/150/153: not embeddable here
+      const state = d.event === "onStateChange" ? d.info : d.info?.playerState;
+      if (state === 1) { setStatus(null); setPaused(false); }    // playing
+      if (state === 2) setPaused(true);                           // paused
+      if (state === 0) setTimeout(onClose, 1000);                 // ended
+    };
+    window.addEventListener("message", onMsg);
+    return () => window.removeEventListener("message", onMsg);
+  }, [src, next, onClose]);
+
+  const onFrameLoad = () => {
+    if (src?.kind === "youtube") {
+      // Ask the player to start sending events.
+      frameRef.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
+    } else {
+      setStatus(null); // Invidious: no API — show it once loaded
+    }
   };
 
-  useEffect(() => {
-    const wv = webviewRef.current;
-    if (!wv || !currentSrc) return;
+  const togglePause = () => {
+    if (src?.kind !== "youtube") return;
+    frameRef.current?.contentWindow?.postMessage(
+      JSON.stringify({ event: "command", func: paused ? "playVideo" : "pauseVideo", args: [] }), "*");
+    setPaused((p) => !p);
+  };
 
-    const onLoad = () => {
-      wv.executeJavaScript(DETECT_BOT_JS)
-        .then((isBot) => {
-          if (isBot) {
-            tryNextInstance();
-          } else {
-            wv.executeJavaScript(SETUP_JS).catch(() => {});
-            setStatusMsg(null);
-          }
-        })
-        .catch(() => tryNextInstance());
-    };
-
-    const onFailLoad = () => {
-      tryNextInstance();
-    };
-
-    const onWillNavigate = (e) => {
-      const instanceBase = currentSrc.split("/embed/")[0];
-      if (!e.url.startsWith(instanceBase)) {
-        e.preventDefault();
-        window.electron?.openExternal(e.url);
-      }
-    };
-
-    const endedPoll = setInterval(() => {
-      wv.executeJavaScript("!!window.__trailerEnded")
-        .then((ended) => {
-          if (ended) {
-            clearInterval(endedPoll);
-            setTimeout(onClose, 1200);
-          }
-        })
-        .catch(() => {});
-    }, 800);
-
-    wv.addEventListener("did-finish-load", onLoad);
-    wv.addEventListener("did-fail-load", onFailLoad);
-    wv.addEventListener("will-navigate", onWillNavigate);
-    return () => {
-      clearInterval(endedPoll);
-      wv.removeEventListener("did-finish-load", onLoad);
-      wv.removeEventListener("did-fail-load", onFailLoad);
-      wv.removeEventListener("will-navigate", onWillNavigate);
-    };
-  }, [currentSrc, tryNextInstance, onClose]);
-
-  return (
-    <div className="trailer-overlay" onClick={onClose}>
+  // Rendered straight into <body>: pages animate in with a transform (.fade-in),
+  // which turns position:fixed into "fixed to the page", not the screen — the
+  // trailer then played off-screen (heard, not seen) when the page was scrolled.
+  return createPortal(
+    <div className="trailer-overlay" onClick={onClose} data-nav-trap>
       <div className="trailer-modal" onClick={(e) => e.stopPropagation()}>
         <div className="trailer-modal-header">
-          <span className="trailer-modal-title">
-            🎬 {title} — Official Trailer
-          </span>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <button
-              onClick={openInBrowser}
-              title="Open in browser"
-              style={{
-                background: "rgba(255,255,255,0.08)",
-                border: "1px solid rgba(255,255,255,0.15)",
-                borderRadius: 6,
-                color: "rgba(255,255,255,0.75)",
-                cursor: "pointer",
-                fontSize: 12,
-                padding: "4px 10px",
-                display: "flex",
-                alignItems: "center",
-                gap: 5,
-                whiteSpace: "nowrap",
-              }}
-            >
-              <ExternalLinkIcon size={13} />
-              Open in Browser
-            </button>
-            <button
-              className="trailer-close-btn"
-              onClick={onClose}
-              title="Close"
-            >
+          <span className="trailer-modal-title">{title ? `${title} — Trailer` : "Trailer"}</span>
+          <div className="trailer-controls">
+            {src?.kind === "youtube" && !failed && !status && (
+              <button className="trailer-btn" tabIndex={0} onClick={togglePause}>{paused ? "Play" : "Pause"}</button>
+            )}
+            {!failed && idx + 1 < sources.length && (
+              <button className="trailer-btn" tabIndex={0} onClick={next}>Other source</button>
+            )}
+            <button ref={closeRef} className="trailer-close-btn" tabIndex={0} onClick={onClose} title="Close" aria-label="Close trailer">
               <CloseIcon />
             </button>
           </div>
         </div>
-        <div
-          className="trailer-embed-wrap"
-          style={{ background: "#000", position: "relative" }}
-        >
-          {(statusMsg || failed) && (
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                zIndex: 2,
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                background: "#000",
-                color: failed ? "#ff3860" : "rgba(255,255,255,0.6)",
-                fontSize: 14,
-                textAlign: "center",
-                padding: "0 32px",
-                gap: 10,
-              }}
-            >
-              {failed ? (
-                <>
-                  <span style={{ fontSize: 28 }}>⚠</span>
-                  <span>{statusMsg}</span>
-                </>
-              ) : (
-                <>
-                  <span style={{ opacity: 0.5 }}>⏳</span>
-                  <span>{statusMsg}</span>
-                </>
-              )}
+        <div className="trailer-embed-wrap" style={{ background: "#000", position: "relative" }}>
+          {(status || failed) && (
+            <div className={`trailer-status${failed ? " trailer-status--failed" : ""}`}>
+              {failed ? "⚠ " : ""}{status}
             </div>
           )}
-
-          {currentSrc && (
-            <webview
-              ref={webviewRef}
-              src={currentSrc}
-              partition="persist:trailer"
-              allowpopups="false"
-              style={{
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                border: "none",
-                opacity: statusMsg ? 0 : 1,
-                transition: "opacity 0.2s",
-              }}
+          {src && !failed && (
+            <iframe
+              key={src.url}
+              ref={frameRef}
+              src={src.url}
+              title={title ? `${title} trailer` : "Trailer"}
+              onLoad={onFrameLoad}
+              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+              allowFullScreen
+              referrerPolicy="strict-origin-when-cross-origin"
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0,
+                opacity: status ? 0 : 1, transition: "opacity 0.25s" }}
             />
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

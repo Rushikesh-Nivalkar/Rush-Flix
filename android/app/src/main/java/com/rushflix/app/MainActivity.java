@@ -24,6 +24,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -32,6 +33,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
@@ -83,6 +85,27 @@ public class MainActivity extends BridgeActivity {
     // the script can't read (canvas, image text) still gets a pointer.
     private volatile boolean everPlayed = false;
 
+    // ── Backup servers (Cineby first, then FMHY-listed embeds; list comes from the
+    // app: utils/api.js getServerUrls). If no video plays within SERVER_WAIT_MS — or
+    // the page says "not found" — the next server is loaded at the same position.
+    // Server menu: Back while nothing has played yet, or hold Down while playing;
+    // on phones tap the "Server" label. UI thread only unless noted.
+    private static final long SERVER_WAIT_MS = 25000;
+    private String[] serverUrls = new String[0];
+    private String[] serverNames = new String[0];
+    private String[] serverIds = new String[0];
+    private int serverIndex = 0;
+    private double startSeekTo = 0;                 // resume point the player was opened with
+    private volatile double lastPlayTime = 0;       // latest reported position (any server)
+    private volatile boolean notFoundSeen = false;  // this page already reported "not found"
+    private volatile boolean serverOkSent = false;  // told the app this server played
+    private TextView serverChip;
+    private final Runnable serverWatch = this::serverWatchdog;
+    private final Runnable hideServerChip = () -> { if (serverChip != null) serverChip.setVisibility(View.GONE); };
+    private LinearLayout serverPanel;
+    private boolean serverPanelOpen = false;
+    private int serverPanelSel = 0;
+
     // Runs in EVERY frame of the overlay WebView (embed players nest the real
     // <video> inside cross-origin iframes, which evaluateJavascript can't reach).
     // - blocks window.open popups
@@ -116,9 +139,13 @@ public class MainActivity extends BridgeActivity {
         // (host, path start, third-party script/frame hosts; never query strings) so it
         // can be identified from Feedback. Checks for ~3 min and stops once a video is
         // really playing: Cineby shows the puzzle over its player, so a <video> may exist.
-        "var pzN=0;function pz(){var pv=document.querySelector('video');" +
+        "var pzN=0,nfN=0;function pz(){var pv=document.querySelector('video');" +
         "if(pzN++>120||(pv&&pv.currentTime>0.5))return;var b=document.body;" +
         "var t=b?(b.innerText||b.textContent||''):'';" +
+        // Error page instead of a player (title not on this server): short page text that
+        // says so, seen on two checks in a row → the app tries the next server at once.
+        "if(t.length<300&&/(not found|no (available )?(sources?|servers?|streams?|links?)( found)?|(video|media|file|content) (is )?unavailable|failed to (load|fetch)|could ?n.?t (be )?(found|loaded)|404)/i.test(t)){" +
+        "if(++nfN>=2){try{RushFlixProgress.notFound(t.replace(/\\s+/g,' ').trim().slice(0,80));}catch(x){}return;}}else nfN=0;" +
         "if(/slide to complete|drag the slider|fit the puzzle|complete the puzzle|verify you are human|captcha/i.test(t)){" +
         "var hs={};[].forEach.call(document.querySelectorAll('script[src],iframe[src]'),function(e){" +
         "try{var h=new URL(e.getAttribute('src'),location.href).hostname;if(h&&h!==location.hostname)hs[h]=1;}catch(x){}});" +
@@ -304,10 +331,40 @@ public class MainActivity extends BridgeActivity {
     // Exposed to the Rush Flix React app (main WebView).
     // JS calls: window.RushFlixBridge.openPlayer(url, seekTo)
     private class RushFlixBridge {
+        // Backup servers: JSON [{id,name,url}, …] — first is tried first.
+        @JavascriptInterface
+        public void openPlayerServers(String json, double seekTo) {
+            try {
+                JSONArray a = new JSONArray(json);
+                int n = a.length();
+                if (n == 0) return;
+                String[] urls = new String[n], names = new String[n], ids = new String[n];
+                for (int i = 0; i < n; i++) {
+                    JSONObject o = a.getJSONObject(i);
+                    urls[i] = o.getString("url");
+                    names[i] = o.optString("name", "Server " + (i + 1));
+                    ids[i] = o.optString("id", "");
+                }
+                Log.d(TAG, "RushFlixBridge.openPlayerServers: " + n + " servers, first " + urls[0]);
+                runOnUiThread(() -> {
+                    serverUrls = urls; serverNames = names; serverIds = ids; serverIndex = 0;
+                    showPlayerOverlay(urls[0], seekTo);
+                });
+            } catch (Exception e) {
+                Log.e(TAG, "openPlayerServers: bad list", e);
+            }
+        }
+
         @JavascriptInterface
         public void openPlayer(String url, double seekTo) {
             Log.d(TAG, "RushFlixBridge.openPlayer called: " + url);
-            runOnUiThread(() -> showPlayerOverlay(url, seekTo));
+            runOnUiThread(() -> {
+                serverUrls = new String[] { url };
+                serverNames = new String[] { "Player" };
+                serverIds = new String[] { "" };
+                serverIndex = 0;
+                showPlayerOverlay(url, seekTo);
+            });
         }
 
         @JavascriptInterface
@@ -342,6 +399,7 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void report(double currentTime, double duration) {
+            lastPlayTime = currentTime;
             main.post(() -> main.evaluateJavascript(
                 "window.postMessage({type:'rushflix_progress',currentTime:" +
                 currentTime + ",duration:" + duration + "},'*')", null));
@@ -355,7 +413,26 @@ public class MainActivity extends BridgeActivity {
                 everPlayed = true;
                 puzzleUp = false;
                 runOnUiThread(MainActivity.this::exitPointerMode);
+                // This server works: tell the app (it starts here next time this session).
+                if (!serverOkSent) {
+                    serverOkSent = true;
+                    runOnUiThread(() -> {
+                        String id = serverIndex < serverIds.length ? serverIds[serverIndex] : "";
+                        if (id.isEmpty()) return;
+                        main.post(() -> main.evaluateJavascript(
+                            "window.postMessage({type:'rushflix_server_ok',id:" + JSONObject.quote(id) + "},'*')", null));
+                    });
+                }
             }
+        }
+
+        // PLAYER_SCRIPT: the page is an error ("not found", "no sources") — next server now.
+        @JavascriptInterface
+        public void notFound(String text) {
+            if (everPlayed || notFoundSeen) return;
+            notFoundSeen = true;
+            Log.w(TAG, "Server says not found: " + text);
+            runOnUiThread(() -> nextServerAuto());
         }
 
         @JavascriptInterface
@@ -496,15 +573,203 @@ public class MainActivity extends BridgeActivity {
         if (url.equals(playerUrl)) return; // not a series URL
         Log.d(TAG, "Autoplay next → " + url + (holdIt ? " (held)" : ""));
         playerUrl = url;
+        // Every backup server's URL moves to the new episode too (same /tv/id/s/e shape).
+        for (int i = 0; i < serverUrls.length; i++) {
+            serverUrls[i] = serverUrls[i].replaceFirst("/tv/(\\d+)/\\d+/\\d+", "/tv/$1/" + season + "/" + episode);
+        }
         pendingHold = holdIt ? String.format(Locale.US, "S%02d E%02d", season, episode) : "";
         pendingSeekTo = 0;
+        startSeekTo = 0;
+        lastPlayTime = 0;
         exitPointerMode();
+        closeServerPanel();
         puzzleUp = false;
         everPlayed = false;
         videoAttached = false;
         controlsMode = false;
+        notFoundSeen = false;
+        serverOkSent = false;
         overlayWebView.loadUrl(url);
         autoTap(0);
+        scheduleServerWatch();
+    }
+
+    // ── Backup servers ──────────────────────────────────────────────────────────
+
+    private void scheduleServerWatch() {
+        if (overlayWebView == null) return;
+        overlayWebView.removeCallbacks(serverWatch);
+        if (serverUrls.length > 1) overlayWebView.postDelayed(serverWatch, SERVER_WAIT_MS);
+    }
+
+    // Nothing played in time → next server. Not while the viewer is busy with a
+    // puzzle check, the pointer or the server menu (check again later).
+    private void serverWatchdog() {
+        if (!overlayVisible || everPlayed) return;
+        if (puzzleUp || pointerMode || serverPanelOpen) { scheduleServerWatch(); return; }
+        Log.w(TAG, "No playback on " + serverName(serverIndex) + " after " + SERVER_WAIT_MS + " ms");
+        nextServerAuto();
+    }
+
+    private void nextServerAuto() {
+        if (!overlayVisible) return;
+        if (serverIndex + 1 < serverUrls.length) switchServer(serverIndex + 1, true);
+        else if (serverUrls.length > 1) showServerChip("No server could play this right now · Back to leave", 8000);
+    }
+
+    private String serverName(int i) {
+        return i >= 0 && i < serverNames.length ? serverNames[i] : "Server " + (i + 1);
+    }
+
+    // Load server i at the current position (or the resume point if nothing played yet).
+    private void switchServer(int i, boolean auto) {
+        if (!overlayVisible || overlayWebView == null || i < 0 || i >= serverUrls.length) return;
+        double seek = lastPlayTime > 30 ? lastPlayTime : startSeekTo;
+        serverIndex = i;
+        String url = serverUrls[i];
+        Log.d(TAG, (auto ? "Auto-switch" : "Switch") + " to server " + (i + 1) + ": " + url + " seek=" + seek);
+        exitPointerMode();
+        closeServerPanel();
+        puzzleUp = false;
+        everPlayed = false;
+        videoAttached = false;
+        controlsMode = false;
+        notFoundSeen = false;
+        serverOkSent = false;
+        pendingSeekTo = seek;
+        pendingHold = "";
+        playerUrl = url;
+        playerHost = Uri.parse(url).getHost();
+        overlayWebView.loadUrl(url);
+        autoTap(0);
+        scheduleServerWatch();
+        showServerChip((auto ? "Trying server " : "Server ") + (i + 1) + " of " + serverUrls.length
+            + " · " + serverName(i), 5000);
+    }
+
+    private GradientDrawable roundedBg(int color, float radiusDp) {
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(radiusDp));
+        return bg;
+    }
+
+    // Small label, top-right: which server is on. Tap it (phone) for the server menu.
+    private void showServerChip(String text, long ms) {
+        if (!overlayVisible || serverUrls.length < 2) return;
+        ViewGroup decor = (ViewGroup) getWindow().getDecorView();
+        if (serverChip == null) {
+            serverChip = new TextView(this);
+            serverChip.setTextColor(0xFFFFFFFF);
+            serverChip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            serverChip.setPadding(dp(14), dp(8), dp(14), dp(8));
+            serverChip.setBackground(roundedBg(0xCC000000, 8));
+            serverChip.setOnClickListener(v -> openServerPanel());
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+            lp.topMargin = dp(20);
+            lp.rightMargin = dp(20);
+            decor.addView(serverChip, lp);
+        }
+        serverChip.setText(text);
+        serverChip.setVisibility(View.VISIBLE);
+        serverChip.bringToFront();
+        serverChip.removeCallbacks(hideServerChip);
+        serverChip.postDelayed(hideServerChip, ms);
+    }
+
+    private String serverHintText() {
+        String how = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+            ? (everPlayed ? "hold ▼ to change" : "Back to change") : "tap to change";
+        return "Server " + (serverIndex + 1) + " of " + serverUrls.length + " · " + serverName(serverIndex) + " · " + how;
+    }
+
+    private void openServerPanel() {
+        if (!overlayVisible || serverUrls.length < 2 || serverPanelOpen) return;
+        exitPointerMode();
+        ViewGroup decor = (ViewGroup) getWindow().getDecorView();
+        if (serverPanel == null) {
+            serverPanel = new LinearLayout(this);
+            serverPanel.setOrientation(LinearLayout.VERTICAL);
+            serverPanel.setPadding(dp(10), dp(10), dp(10), dp(10));
+            serverPanel.setBackground(roundedBg(0xF0141414, 12));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                dp(300), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+            lp.topMargin = dp(20);
+            lp.rightMargin = dp(20);
+            decor.addView(serverPanel, lp);
+        }
+        serverPanel.removeAllViews();
+        TextView title = new TextView(this);
+        title.setText("Choose a server");
+        title.setTextColor(0xB3FFFFFF);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        title.setPadding(dp(10), dp(4), dp(10), dp(8));
+        serverPanel.addView(title);
+        for (int i = 0; i < serverUrls.length; i++) {
+            final int idx = i;
+            TextView row = new TextView(this);
+            row.setTextColor(0xFFFFFFFF);
+            row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            row.setPadding(dp(12), dp(10), dp(12), dp(10));
+            row.setOnClickListener(v -> { if (idx == serverIndex) closeServerPanel(); else switchServer(idx, false); });
+            serverPanel.addView(row);
+        }
+        TextView leave = new TextView(this);
+        leave.setText("Leave player");
+        leave.setTextColor(0xFFFFFFFF);
+        leave.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        leave.setPadding(dp(12), dp(10), dp(12), dp(10));
+        leave.setOnClickListener(v -> hidePlayerOverlay());
+        serverPanel.addView(leave);
+        serverPanelSel = serverIndex;
+        serverPanelOpen = true;
+        if (serverChip != null) serverChip.setVisibility(View.GONE);
+        paintServerPanel();
+        serverPanel.setVisibility(View.VISIBLE);
+        serverPanel.bringToFront();
+    }
+
+    // Rows: 0 = title, 1..n = servers, n+1 = Leave player. serverPanelSel 0..n (n = Leave).
+    private void paintServerPanel() {
+        if (serverPanel == null) return;
+        int n = serverUrls.length;
+        for (int i = 0; i <= n; i++) {
+            TextView row = (TextView) serverPanel.getChildAt(i + 1);
+            if (row == null) continue;
+            if (i < n) row.setText((i == serverIndex ? "▶  " : "     ") + serverName(i));
+            row.setBackground(i == serverPanelSel ? roundedBg(0xFFE50914, 8) : null);
+        }
+    }
+
+    private void closeServerPanel() {
+        serverPanelOpen = false;
+        if (serverPanel != null) serverPanel.setVisibility(View.GONE);
+    }
+
+    // Remote keys while the server menu is open. Returns true (consumed).
+    private boolean serverPanelKey(int keyCode) {
+        int n = serverUrls.length;
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_DPAD_UP:
+                serverPanelSel = Math.max(0, serverPanelSel - 1); paintServerPanel(); return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                serverPanelSel = Math.min(n, serverPanelSel + 1); paintServerPanel(); return true;
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER:
+            case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                if (serverPanelSel == n) hidePlayerOverlay();
+                else if (serverPanelSel == serverIndex) closeServerPanel();
+                else switchServer(serverPanelSel, false);
+                return true;
+            case KeyEvent.KEYCODE_BACK:
+                // Nothing playing (stuck / loading): Back again leaves; otherwise just close.
+                if (!everPlayed) hidePlayerOverlay(); else closeServerPanel();
+                return true;
+            default:
+                return true;
+        }
     }
 
     private void autoTap(int attempt) {
@@ -696,7 +961,11 @@ public class MainActivity extends BridgeActivity {
 
         // Phone: a tap on the player also counts as "someone's watching".
         overlayWebView.setOnTouchListener((view, ev) -> {
-            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && !syntheticTouch) autoStreak = 0;
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && !syntheticTouch) {
+                autoStreak = 0;
+                // Phone: a tap shows the server label for a few seconds (tap it to change).
+                if (!serverPanelOpen) showServerChip(serverHintText(), 4000);
+            }
             return false;
         });
 
@@ -713,9 +982,14 @@ public class MainActivity extends BridgeActivity {
         if (overlayWebView == null) return;
         Log.d(TAG, "showPlayerOverlay: " + url + " seekTo=" + seekTo);
         exitPointerMode();
+        closeServerPanel();
         puzzleUp = false;
         everPlayed = false;
         pendingSeekTo = seekTo;
+        startSeekTo = seekTo;
+        lastPlayTime = 0;
+        notFoundSeen = false;
+        serverOkSent = false;
         videoAttached = false;
         controlsMode = false;
         autoStreak = 0;
@@ -728,11 +1002,16 @@ public class MainActivity extends BridgeActivity {
         overlayWebView.loadUrl(url);
         overlayWebView.requestFocus();
         overlayVisible = true;
+        scheduleServerWatch();
+        showServerChip(serverHintText(), 5000);
     }
 
     private void hidePlayerOverlay() {
         if (overlayWebView == null) return;
         exitPointerMode();
+        closeServerPanel();
+        overlayWebView.removeCallbacks(serverWatch);
+        if (serverChip != null) serverChip.setVisibility(View.GONE);
         puzzleUp = false;
         overlayWebView.loadUrl("about:blank");
         overlayWebView.setVisibility(View.GONE);
@@ -780,14 +1059,28 @@ public class MainActivity extends BridgeActivity {
         boolean isOk = kc == KeyEvent.KEYCODE_DPAD_CENTER || kc == KeyEvent.KEYCODE_ENTER
             || kc == KeyEvent.KEYCODE_NUMPAD_ENTER;
         if (isOk && event.getAction() == KeyEvent.ACTION_UP && overlayVisible && !pointerMode
-                && event.getEventTime() - event.getDownTime() >= 600) {
+                && !serverPanelOpen && event.getEventTime() - event.getDownTime() >= 600) {
             enterPointerMode();
+            return true;
+        }
+        // Hold Down while a video plays → server menu (remotes that send no key repeats).
+        if (kc == KeyEvent.KEYCODE_DPAD_DOWN && event.getAction() == KeyEvent.ACTION_UP && overlayVisible
+                && !pointerMode && !serverPanelOpen && everPlayed
+                && event.getEventTime() - event.getDownTime() >= 600) {
+            openServerPanel();
             return true;
         }
         if (event.getAction() == KeyEvent.ACTION_DOWN) {
             // ── Overlay visible: control the embed player directly ──────────
             if (overlayVisible && overlayWebView != null) {
                 autoStreak = 0; // someone's watching: any press restarts the autoplay count
+                // Server menu open: arrows pick a server, OK loads it, Back closes / leaves.
+                if (serverPanelOpen) return serverPanelKey(event.getKeyCode());
+                // Hold Down while playing → server menu (remotes that repeat held keys).
+                if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN && event.getRepeatCount() > 0 && !pointerMode) {
+                    if (event.getRepeatCount() == 1 && everPlayed) openServerPanel();
+                    return true;
+                }
                 // Pointer mode: arrows move the pointer, OK presses / lets go, Back hides it.
                 if (pointerMode) {
                     int rep = event.getRepeatCount();
@@ -834,6 +1127,9 @@ public class MainActivity extends BridgeActivity {
                 switch (event.getKeyCode()) {
                     case KeyEvent.KEYCODE_BACK:
                         if (controlsMode) sendPlayerCommand("ctl_back", 0);
+                        // Nothing has played yet (loading / stuck): Back offers other servers
+                        // first; Back again in the menu leaves the player.
+                        else if (!everPlayed && serverUrls.length > 1) openServerPanel();
                         else hidePlayerOverlay();
                         return true;
                     case KeyEvent.KEYCODE_DPAD_UP:
@@ -935,7 +1231,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onBackPressed() {
         if (overlayVisible) {
-            hidePlayerOverlay();
+            if (serverPanelOpen) closeServerPanel(); // phone back gesture: close the menu first
+            else hidePlayerOverlay();
             return;
         }
         // Calling super.onBackPressed() in Capacitor 8 calls finish() directly.

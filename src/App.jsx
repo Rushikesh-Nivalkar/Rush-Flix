@@ -26,6 +26,7 @@ const LibraryPage = lazy(() => import("./pages/LibraryPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const SourcesPage = lazy(() => import("./pages/SourcesPage"));
 const LiveTVPage = lazy(() => import("./pages/LiveTVPage"));
+const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 
 export default function App() {
   // ── webOS back button remap (keyCode 461 → Escape, dispatched on document) ─
@@ -195,11 +196,12 @@ export default function App() {
   }, []);
 
   // ── Load API key — env var wins over localStorage ─────────────────────────
-  // Dev: set VITE_TMDB_TOKEN in .env.local → skips SetupScreen automatically.
-  // Release: leave VITE_TMDB_TOKEN unset → SetupScreen appears for user entry.
+  // Web dev server only: put VITE_TMDB_TOKEN in .env.development.local (git-ignored,
+  // read by `npm run dev` only) to skip the SetupScreen. The DEV check means a
+  // release build (APK / webOS) never contains it, even if it's set elsewhere.
   useEffect(() => {
     let mounted = true;
-    const envToken = import.meta.env.VITE_TMDB_TOKEN;
+    const envToken = import.meta.env.DEV ? import.meta.env.VITE_TMDB_TOKEN : "";
     if (envToken) {
       if (mounted) { setApiKey(envToken); setApiKeyLoaded(true); }
       return () => { mounted = false; };
@@ -712,6 +714,19 @@ export default function App() {
                 personalMedia={personalMedia}
                 friendsMedia={friendsMedia}
                 jsonCatalogueItems={jsonCatalogueItems}
+                onShowMore={(browse) => navigate("browse", browse)}
+              />
+            )}
+            {page === "browse" && selected && (
+              <BrowsePage
+                key={selected.kind === "feed" ? `feed_${selected.feed}` : `${selected.type}_${selected.genreId}`}
+                browse={selected}
+                apiKey={apiKey}
+                offline={offline}
+                onSelect={handleSelectResult}
+                watched={watched}
+                onMarkWatched={markWatched}
+                onMarkUnwatched={markUnwatched}
               />
             )}
             {page === "movie" && selected && (

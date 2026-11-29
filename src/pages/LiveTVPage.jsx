@@ -110,6 +110,8 @@ export default function LiveTVPage({ offline, countryFilter }) {
   useEffect(() => {
     const handler = (e) => {
       if (window.__livePlayerActive) return;
+      // Focus is in the app's side menu: that's tvNav's job, not this page's.
+      if (document.activeElement?.closest?.(".tv-navbar")) return;
       const zone = navZoneRef.current;
 
       if (zone === "sidebar") {

@@ -97,9 +97,13 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
 ## Architecture notes
 
 ### Player
-- One embed source: **Cineby** (`api.cineby.homes/embed/{movie|tv}/…`). URLs come from `getSourceUrl()` in `src/utils/api.js`.
+- Default embed source: **Cineby** (`api.cineby.homes/embed/{movie|tv}/…`). URLs come from `getSourceUrl()` in `src/utils/api.js`.
 - The Android app follows domain moves automatically (`checkSourceRedirect` → saved override).
 - VidSrc (`vsembed.ru`) was removed in v2.7.3: it serves a byte-identical page with the same player host. Cineby ignores `?lang=`, so there's no language option.
+- **Backup servers (v2.11.0)** — `SERVERS` / `getServerUrls()` in `api.js`: Cineby → Vidrock → VixSrc → VidNest (FMHY-listed embeds, same `/movie/{id}` · `/tv/{id}/{s}/{e}` paths; tested streaming in desktop Chrome 2026-11-29). Only built-in player URLs get the list (`serverForUrl`); custom URLs stay single.
+  - **Android:** `TVPlayer` calls `RushFlixBridge.openPlayerServers(json, seekTo)`. Java loads server 1; if nothing plays within `SERVER_WAIT_MS` (25 s) — or `PLAYER_SCRIPT` sees a short error page ("not found", "no sources"…) twice → `RushFlixProgress.notFound` — it loads the next server at the same position (`lastPlayTime`, else the resume point). Not while a puzzle / the pointer / the menu is up. Server menu (native `LinearLayout` on the decor view): **Back** before anything has played (Back again leaves), **hold Down** while playing, or tap the top-right server label on phones. A server that plays posts `rushflix_server_ok` → `rememberGoodServer` (session only) so the next title starts there. `loadNextEpisode` rewrites every server URL to the new episode.
+  - **LG / browser:** the iframe can't report playback, so there's no auto-switch — a Server button over the player instead.
+- **Trailers** (`TrailerModal`, v2.11.0): plain `<iframe>` portaled to `<body>` (the old Electron `<webview>` never loaded on Android/webOS/web). YouTube privacy player (`youtube-nocookie.com`, IFrame API events) first, then Invidious (`utils/trailerSources.js`); 8 s per source.
 
 ### Android overlay player (`MainActivity.java`)
 - Embed URLs load as the **top-level page** of a second, native WebView (`RushFlixBridge.openPlayer`), not an iframe, so autoplay works.
@@ -142,8 +146,10 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
 
 ### TV navigation (`src/utils/tvNav.js`)
 - Row-based: focusables are grouped into rows by vertical centre; Left/Right within a row, Up/Down to the nearest item of the next row.
-- **The fixed navbar is its own zone.** The page scrolls *under* it, so mixing it into one geometric list made a hidden row sort above it (Up went card → navbar → hidden row, skipping rows). Up from the page's top row enters the navbar (active tab); Down from it goes to the first row visible below it.
-- **One absolute scroll per press** (`focus({preventScroll:true})` + `scrollMainToShow`): anything on the first screen → top; inside a `.section` / `.library-section` that fits → section top just under the navbar's real bottom; else minimal. Inner vertical scroll boxes are scrolled too (`scrollInnerToShow`). Rows: `scrollRowToShow` + `applyRowBleed`.
+- **The menu is a side rail (v2.11.0) and its own zone.** Closed it's an icon strip (`--tv-rail-w`); it widens over the page on `:focus-within` / `:hover`. Left from the first item of a page row enters it (on the current page's item), Up/Down move through it, Right returns to the remembered page element (`rememberPageFocus`). Pages with their own key capture (Settings, Live TV) ignore keys while focus is in `.tv-navbar`. Arrow presses already `preventDefault`-ed by a control (genre picker) are left alone.
+- **One absolute scroll per press** (`focus({preventScroll:true})` + `scrollMainToShow`): anything on the first screen → top; inside a `.section` / `.library-section` that fits → section top; else minimal. Inner vertical scroll boxes are scrolled too (`scrollInnerToShow`). Rows: `scrollRowToShow` + `applyRowBleed`.
+- **Home expanding card** (v2.11.0): a focused Home card widens to the backdrop's 16:9 shape after 350 ms (`MediaCard expandOnFocus` → `CardExpand`); details prefetched after 120 ms (`loadCardExtras`); `pinInRow` keeps it in view frame by frame while it widens. Posters in rows have a fixed height so a narrowing card never pushes rows down.
+- **Show More** (v2.11.0): genre rows + Recently Added / Trending / Top Rated → `BrowsePage` (`utils/genreBrowse.js`). Browsing lists show **released titles only** (`utils/release.js`).
 
 ### Update checker (`src/utils/updateChecker.js`)
 - Android: native HTTP (`CapacitorHttp.request`). Browser/webOS: `fetch` to **`api.github.com/repos/…/releases/latest`**.

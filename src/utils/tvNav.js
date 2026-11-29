@@ -46,8 +46,9 @@ function scrollMainToShow(el) {
   const box = scrollInnerToShow(el, mainEl);
   if (!mainEl || !mainEl.contains(el)) { el.scrollIntoView({ block: "nearest", behavior: "smooth" }); return; }
   const mainRect = mainEl.getBoundingClientRect();
+  // The menu is a side rail now (nothing fixed across the top), so the visible
+  // band starts at the top of .tv-main.
   let top = mainRect.top;
-  if (navbar) top = Math.max(top, navbar.getBoundingClientRect().bottom);
   const sticky = mainEl.querySelector("[data-settings-header]");
   if (sticky) top = Math.max(top, sticky.getBoundingClientRect().bottom);
   top += 12;
@@ -144,11 +145,32 @@ function closestCx(items, targetCx) {
   );
 }
 
-// The navbar is fixed on top while the page scrolls UNDER it, so it can't share
-// one geometric row list with the page: a row hidden behind it sorted above it,
-// and Up went card row → navbar → hidden row (skipping the visible one). The
-// navbar is its own zone: Up from the page's top row enters it, Down from it
-// lands on the first row visible below it.
+// The menu is a side rail fixed on the left while the page scrolls beside it, so
+// it can't share one geometric row list with the page. It's its own zone:
+//  - Left from the first item of a page row enters it (on the current page's item)
+//  - Up/Down move through it; Left does nothing
+//  - Right leaves it: back to the page element focus came from (else the nearest
+//    visible one at that height)
+let lastPageFocus = null;
+export const rememberPageFocus = (el) => { lastPageFocus = el; };
+
+function nearestPageEl(pageEls, fromEl) {
+  const mainEl = document.querySelector(".tv-main");
+  const band = mainEl ? mainEl.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+  const visible = pageEls.filter((el) => {
+    const r = el.getBoundingClientRect();
+    return r.bottom > band.top + 4 && r.top < band.bottom - 4;
+  });
+  const pool = visible.length ? visible : pageEls;
+  const fy = fromEl.getBoundingClientRect();
+  const cy = fy.top + fy.height / 2;
+  return pool.reduce((best, el) => {
+    const r = el.getBoundingClientRect();
+    const score = Math.abs(r.top + r.height / 2 - cy) * 4 + r.left; // same height first, then leftmost
+    return !best || score < best.score ? { el, score } : best;
+  }, null)?.el || null;
+}
+
 function getNextFocus(activeEl, direction) {
   const trap = document.querySelector("[data-nav-trap]"); // open dialog: stay inside it
   const elements = getFocusableElements(trap);
@@ -159,18 +181,20 @@ function getNextFocus(activeEl, direction) {
   const navEls = navbar ? elements.filter((el) => navbar.contains(el)) : [];
   const pageEls = elements.filter((el) => !navEls.includes(el));
   const inNav = navEls.includes(activeEl);
-  if (inNav && direction === "up") return null;
-  if (inNav && direction === "down") {
-    if (!pageEls.length) return null;
-    const navBottom = navbar.getBoundingClientRect().bottom;
-    const pageRows = buildRows(pageEls);
-    const ax = activeEl.getBoundingClientRect();
-    const firstVisible = pageRows.find((row) =>
-      row.items.some((i) => i.el.getBoundingClientRect().bottom > navBottom + 4)) || pageRows[0];
-    return closestCx(firstVisible.items, ax.left + ax.width / 2).el;
+
+  if (inNav) {
+    if (direction === "left") return null;
+    if (direction === "right") {
+      if (lastPageFocus && lastPageFocus.isConnected && pageEls.includes(lastPageFocus)) return lastPageFocus;
+      return pageEls.length ? nearestPageEl(pageEls, activeEl) : null;
+    }
+    // Up / Down: the menu is a vertical list, in document order.
+    const i = navEls.indexOf(activeEl);
+    const j = direction === "up" ? i - 1 : i + 1;
+    return j >= 0 && j < navEls.length ? navEls[j] : null;
   }
 
-  const rows = buildRows(inNav ? navEls : pageEls);
+  const rows = buildRows(pageEls);
   let rowIdx = -1;
   let colIdx = -1;
   for (let r = 0; r < rows.length; r++) {
@@ -186,14 +210,19 @@ function getNextFocus(activeEl, direction) {
     case "right":
       return colIdx < row.items.length - 1 ? row.items[colIdx + 1].el : null;
     case "left":
-      return colIdx > 0 ? row.items[colIdx - 1].el : null;
+      if (colIdx > 0) return row.items[colIdx - 1].el;
+      // First item of the row → into the side menu, on the current page's item.
+      if (navEls.length) {
+        return navEls.find((el) => el.getAttribute("data-nav-active") === "true")
+          || navEls.find((el) => el.classList.contains("tv-navbar-btn")) || navEls[0];
+      }
+      return null;
     case "down":
       return rowIdx < rows.length - 1
         ? closestCx(rows[rowIdx + 1].items, activeItem.cx).el
         : null;
     case "up":
-      if (rowIdx > 0) return closestCx(rows[rowIdx - 1].items, activeItem.cx).el;
-      return navEls.length ? closestCx(buildRows(navEls)[0].items, activeItem.cx).el : null;
+      return rowIdx > 0 ? closestCx(rows[rowIdx - 1].items, activeItem.cx).el : null;
     default:
       return null;
   }
@@ -204,34 +233,38 @@ export function useTVNavigation({ onBack } = {}) {
     const active = document.activeElement;
 
     if (!active || active === document.body) {
-      getFocusableElements()[0]?.focus();
+      // Nothing focused: start on the page, not in the side menu.
+      const nav = document.querySelector(".tv-navbar");
+      const els = getFocusableElements();
+      (els.find((el) => !nav?.contains(el)) || els[0])?.focus();
       return;
     }
 
     const next = getNextFocus(active, direction);
+    const navbar = document.querySelector(".tv-navbar");
+    const firstPageEl = () => getFocusableElements().find((el) => !navbar?.contains(el));
     if (next) {
-      // When navigating up into the navbar, land on the currently active tab
-      const navbar = document.querySelector(".tv-navbar");
-      if (direction === "up" && navbar && navbar.contains(next) && !navbar.contains(active)) {
-        const activeBtn = navbar.querySelector("[data-nav-active='true']");
-        (activeBtn || next).focus({ preventScroll: true });
-      } else {
-        next.focus({ preventScroll: true });
+      // Entering the side menu: remember where on the page we were, so Right returns there.
+      if (navbar && navbar.contains(next) && !navbar.contains(active)) rememberPageFocus(active);
+      next.focus({ preventScroll: true });
+      if (!navbar?.contains(next)) {
+        scrollRowToShow(next);
+        scrollMainToShow(next);
       }
-      scrollRowToShow(next);
-      scrollMainToShow(next);
     } else if (direction === "up" && !document.querySelector("[data-nav-trap]")) {
       const mainEl = document.querySelector(".tv-main");
       if (mainEl && mainEl.scrollTop > 0) {
         mainEl.scrollTo({ top: 0, behavior: "smooth" });
-        const inNav = document.querySelector(".tv-navbar")?.contains(active);
-        if (!inNav) setTimeout(() => getFocusableElements()[0]?.focus({ preventScroll: true }), 300);
+        const inNav = navbar?.contains(active);
+        if (!inNav) setTimeout(() => firstPageEl()?.focus({ preventScroll: true }), 300);
       }
     }
   }, []);
 
   useEffect(() => {
     const handler = (e) => {
+      // A control already used this key (e.g. the genre picker cycling on Left/Right).
+      if (e.defaultPrevented && e.key.startsWith("Arrow")) return;
       switch (e.key) {
         case "ArrowUp":    e.preventDefault(); navigate("up");    break;
         case "ArrowDown":  e.preventDefault(); navigate("down");  break;
@@ -267,6 +300,47 @@ export function useTVNavigation({ onBack } = {}) {
   }, []);
 
   return { navigate };
+}
+
+// Bring an element fully inside its horizontal row (e.g. a card that just widened).
+export function revealInRow(el) {
+  if (el && el.isConnected) scrollRowToShow(el);
+}
+
+// While a card is widening, keep it inside its row on EVERY frame: if its right
+// edge passes the visible edge, the row scrolls by exactly that much (no smooth
+// scroll), so near the end of a row the card appears to open leftwards in one
+// motion — instead of growing off-screen and then jumping back afterwards.
+// Same edge margins as scrollRowToShow. Returns a cancel function.
+export function pinInRow(el, durationMs) {
+  const row = el?.closest?.(".cards-row");
+  if (!row) return () => {};
+  let raf = 0;
+  const end = performance.now() + durationMs;
+  const step = (now) => {
+    if (!el.isConnected) return;
+    const r = el.getBoundingClientRect();
+    const rr = row.getBoundingClientRect();
+    const edge = Math.max(24, window.innerWidth * 0.025);
+    const right = Math.min(rr.right, window.innerWidth) - edge;
+    const left = Math.max(rr.left, 0) + 8;
+    let dx = 0;
+    if (r.right > right) dx = r.right - right;
+    if (r.left - dx < left) dx = r.left - left;          // never push the card's start off-screen
+    if (Math.abs(dx) >= 0.5) row.scrollLeft += dx;
+    if (now < end) raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(raf);
+}
+
+// Focus an element from code (e.g. restoring focus after Back) and scroll it
+// into view the same way a remote press would.
+export function focusAndShow(el) {
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  scrollRowToShow(el);
+  scrollMainToShow(el);
 }
 
 export function useFocusOnMount(containerRef) {

@@ -7,6 +7,7 @@ import { profileStorage } from "../utils/storage";
 import { useFocusOnMount } from "../utils/tvNav";
 import { TrashIcon } from "../components/Icons";
 import RushFlixLogo from "../components/RushFlixLogo";
+import lockupUrl from "../assets/brand/rushflix-lockup.png";
 
 const GUEST_PROFILE = { id: "guest", name: "Guest", avatar: "👤", isGuest: true };
 
@@ -278,7 +279,7 @@ export default function ProfileSelectPage({ onSelectProfile }) {
   return (
     <div className="profile-page" ref={containerRef}>
       <div className="profile-header">
-        <div className="rushflix-wordmark">RUSH FLIX</div>
+        <img className="rushflix-lockup" src={lockupUrl} alt="Rush Flix" draggable={false} />
         <div className="profile-subtitle">Who&apos;s watching?</div>
       </div>
       <div className="profile-grid">

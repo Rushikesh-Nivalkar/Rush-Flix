@@ -1,8 +1,9 @@
 import { HomeIcon, SearchIcon, HistoryIcon, SettingsIcon, SourceIcon, LiveIcon } from "./Icons";
 import RushFlixLogo from "./RushFlixLogo";
 
+// Side menu (left rail): icons only while closed; labels show when it opens
+// (remote focus inside it, or mouse hover) — see .tv-navbar in tv.css.
 export default function TVNavBar({ page, onNavigate, onSearch, activeProfile, liveCountry, liveCategory, liveLanguage }) {
-  const isPhone = window.screen.width < 1200;
 
   const items = [
     { id: "home",     label: "Home",    icon: <HomeIcon /> },
@@ -25,7 +26,7 @@ export default function TVNavBar({ page, onNavigate, onSearch, activeProfile, li
   ];
 
   return (
-    <nav className="tv-navbar" data-block-exit="left right">
+    <nav className="tv-navbar" aria-label="Main menu">
       <div className="tv-navbar-logo" aria-hidden="true">
         <RushFlixLogo size="sm" animate={false} />
       </div>
@@ -33,14 +34,14 @@ export default function TVNavBar({ page, onNavigate, onSearch, activeProfile, li
         {items.map((item) => (
           <button
             key={item.id}
-            className={`tv-navbar-btn tv-focusable${isPhone ? " tv-navbar-btn--icon-only" : ""} ${page === item.id ? "active" : ""}`}
+            className={`tv-navbar-btn tv-focusable${page === item.id ? " active" : ""}`}
             tabIndex={0}
             data-nav-active={page === item.id ? "true" : undefined}
-            title={isPhone ? item.label : undefined}
+            aria-label={item.label}
             onClick={item.action ?? (() => onNavigate(item.id))}
           >
             <span className="tv-navbar-icon">{item.icon}</span>
-            {!isPhone && <span className="tv-navbar-label">{item.label}</span>}
+            <span className="tv-navbar-label">{item.label}</span>
           </button>
         ))}
       </div>

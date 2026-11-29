@@ -1323,6 +1323,31 @@ kbd {
     background: #000;
 }
 
+/* Bigger on TVs/large screens: 72% of the screen width */
+.trailer-modal { width: 72vw; max-width: none; }
+
+.trailer-controls { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.trailer-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 999px;
+    color: var(--text);
+    font: 600 13px var(--font-body);
+    padding: 6px 14px;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+}
+.trailer-btn:focus, .trailer-btn:hover { background: #fff; color: #0a0a0a; }
+.trailer-close-btn:focus { background: rgba(255, 255, 255, 0.16); color: var(--text); }
+
+.trailer-status {
+    position: absolute; inset: 0; z-index: 2;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    padding: 0 32px; background: #000;
+    color: rgba(255, 255, 255, 0.6); font-size: 15px;
+}
+.trailer-status--failed { color: #ff6b6b; }
+
 @keyframes slideUp {
     from {
         transform: translateY(30px);

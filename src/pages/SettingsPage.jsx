@@ -2993,6 +2993,8 @@ export default function SettingsPage({
 
   useEffect(() => {
     const handler = (e) => {
+      // Focus is in the app's side menu: that's tvNav's job, not this page's.
+      if (document.activeElement?.closest?.(".tv-navbar")) return;
       const zone = navZoneRef.current;
 
       if (zone === "sidebar") {
@@ -3019,10 +3021,9 @@ export default function SettingsPage({
           if (focusables[0]) {
             focusables[0].focus();
           }
-        } else if (e.key === "ArrowLeft") {
-          e.preventDefault(); e.stopPropagation();
-          // already in sidebar — absorb to prevent global nav from moving elsewhere
         }
+        // ArrowLeft on a settings tab: not handled here — tvNav moves into the app's
+        // side menu (it used to be absorbed when the menu was a top bar).
       } else {
         // panel zone
         const focusables = getPanelFocusables();

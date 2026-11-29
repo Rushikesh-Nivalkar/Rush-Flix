@@ -32,7 +32,7 @@ describe("PLAYER_SCRIPT", () => {
     vi.useFakeTimers();
     document.body.innerHTML = "";
     localStorage.clear();
-    window.RushFlixProgress = { puzzle: vi.fn(), videoReady: vi.fn(), report: vi.fn() };
+    window.RushFlixProgress = { puzzle: vi.fn(), videoReady: vi.fn(), report: vi.fn(), notFound: vi.fn() };
   });
   afterEach(() => vi.useRealTimers());
 
@@ -89,6 +89,33 @@ describe("PLAYER_SCRIPT", () => {
     run();
     vi.advanceTimersByTime(70000);
     expect(window.RushFlixProgress.puzzle).not.toHaveBeenCalled();
+    expect(window.RushFlixProgress.notFound).not.toHaveBeenCalled();
+  });
+
+  // Backup servers: an error page instead of a player → the app moves to the next server.
+  it("reports a 'not found' error page (seen twice in a row)", () => {
+    document.body.innerHTML = "<h1>Playback Error</h1><p>No available servers found. Please try again later.</p>";
+    run();
+    vi.advanceTimersByTime(1600);
+    expect(window.RushFlixProgress.notFound).not.toHaveBeenCalled(); // one sighting isn't enough
+    vi.advanceTimersByTime(1600);
+    expect(window.RushFlixProgress.notFound).toHaveBeenCalledTimes(1);
+    expect(window.RushFlixProgress.notFound.mock.calls[0][0]).toContain("No available servers");
+  });
+
+  it("ignores 'unavailable' inside a long page (a description, not an error)", () => {
+    document.body.innerHTML = `<p>${"A gripping story of a town where help is unavailable. ".repeat(10)}</p>`;
+    run();
+    vi.advanceTimersByTime(10000);
+    expect(window.RushFlixProgress.notFound).not.toHaveBeenCalled();
+  });
+
+  it("doesn't report not-found once the video is playing", () => {
+    document.body.innerHTML = "<video></video><p>Media not found</p>";
+    Object.defineProperty(document.querySelector("video"), "currentTime", { value: 30, configurable: true });
+    run();
+    vi.advanceTimersByTime(5000);
+    expect(window.RushFlixProgress.notFound).not.toHaveBeenCalled();
   });
 
   it("stops checking after about three minutes", () => {
