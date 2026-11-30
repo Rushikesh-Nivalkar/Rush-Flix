@@ -2,13 +2,16 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import MediaCard from "../components/MediaCard";
 import UpdateDialog from "../components/UpdateDialog";
 import TrailerModal from "../components/TrailerModal";
+import GenrePicker from "../components/GenrePicker";
+import ShowMoreTile from "../components/ShowMoreTile";
+import TypeTabs from "../components/TypeTabs";
 import { PlayIcon, StarIcon, FilmIcon } from "../components/Icons";
 import { imgUrl, tmdbFetch } from "../utils/api";
 import { useRatings, getRatingForItem } from "../utils/useRatings";
 import { isRestricted } from "../utils/ageRating";
 import { loadHomeLayout } from "../utils/homeLayout";
 import { fetchPublicDomainMovies } from "../utils/archiveOrg";
-import { homeGenreMemory, discoverPath } from "../utils/genreBrowse";
+import { homeGenreMemory, discoverPath, TABBED_FEEDS } from "../utils/genreBrowse";
 import { isReleased, onlyReleased } from "../utils/release";
 import { focusAndShow } from "../utils/tvNav";
 
@@ -53,6 +56,10 @@ export default function HomePage({
   const [selectedTvGenreId, setSelectedTvGenreId] = useState(() => homeGenreMemory.tvGenreId);
   useEffect(() => { homeGenreMemory.movieGenreId = selectedMovieGenreId; }, [selectedMovieGenreId]);
   useEffect(() => { homeGenreMemory.tvGenreId = selectedTvGenreId; }, [selectedTvGenreId]);
+  // Movies / Series switch on Recently Added, Trending and Top Rated (session memory).
+  const [tabs, setTabs] = useState(() => ({ watchlist: "movie", recentlyAdded: "movie", similar: "movie", trending: "movie", topRated: "movie", ...homeGenreMemory.tabs }));
+  useEffect(() => { homeGenreMemory.tabs = tabs; }, [tabs]);
+  const setTab = useCallback((row, type) => setTabs((prev) => ({ ...prev, [row]: type })), []);
   const [genreMoviesItems, setGenreMoviesItems] = useState([]);
   const [genreSeriesItems, setGenreSeriesItems] = useState([]);
 
@@ -186,7 +193,8 @@ export default function HomePage({
         }
       }
       merged.sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
-      setSimilarItems(onlyReleased(merged).slice(0, 20));
+      // 40, not 20: the row now shows movies and series separately (10 each).
+      setSimilarItems(onlyReleased(merged).slice(0, 40));
     });
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -279,13 +287,18 @@ export default function HomePage({
       return out;
     };
     const N = SHOW_MORE_ROW_TITLES;
+    // Rows with a Movies / Series switch keep both lists, deduped up front, so
+    // flipping a switch never changes what the rows below it show.
+    const byType = (items, limit = N) => ({
+      movie: dedup((items || []).filter((i) => i.media_type !== "tv"), limit),
+      tv: dedup((items || []).filter((i) => i.media_type === "tv"), limit),
+    });
     const result = {};
     for (const id of rowOrder) {
-      if (id === "recentlyAdded") result.recentlyAdded = dedup(newReleasesItems, N);
-      else if (id === "similar") result.similar = dedup(similarItems);
-      else if (id === "trendingMovies") result.trendingMovies = dedup(trendingMovieItems, N);
-      else if (id === "trendingTV") result.trendingTV = dedup(trendingTVItems, N);
-      else if (id === "topRated") result.topRated = dedup(topRatedItems, N);
+      if (id === "recentlyAdded") result.recentlyAdded = byType(newReleasesItems);
+      else if (id === "similar") result.similar = byType(similarItems, N + 1); // no Show More: 10 titles
+      else if (id === "trending") result.trending = { movie: dedup(trendingMovieItems, N), tv: dedup(trendingTVItems, N) };
+      else if (id === "topRated") result.topRated = byType(topRatedItems);
       else if (id === "genreMovies") result.genreMovies = dedup(genreMoviesItems, N);
       else if (id === "genreSeries") result.genreSeries = dedup(genreSeriesItems, N);
     }
@@ -318,30 +331,12 @@ export default function HomePage({
       homeGenreMemory.focusShowMore = rowKey;
       if (toLibrary) onOpenLibrary(); else onShowMore(browse);
     };
-    return (
-      <div
-        className="card show-more-card"
-        tabIndex={0}
-        data-focusable
-        data-show-more={rowKey}
-        role="button"
-        aria-label={`Show more: ${sub}`}
-        onClick={open}
-        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); open(); } }}
-      >
-        <span className="show-more-icon" aria-hidden="true">›</span>
-        <span className="show-more-label">Show More</span>
-        <span className="show-more-sub">{sub}</span>
-      </div>
-    );
+    return <ShowMoreTile rowKey={rowKey} sub={sub} onOpen={open} />;
   };
 
   const renderGenreRow = (key, title, items, genres, selectedId, onSelectGenre) => {
     if (!genres || genres.length === 0) return null;
-    const idx = genres.findIndex((g) => g.id === selectedId);
-    const currentName = genres[idx]?.name || "";
-    const cyclePrev = (e) => { e.stopPropagation(); onSelectGenre(genres[(idx - 1 + genres.length) % genres.length].id); };
-    const cycleNext = (e) => { e.stopPropagation(); onSelectGenre(genres[(idx + 1) % genres.length].id); };
+    const currentName = genres.find((g) => g.id === selectedId)?.name || "";
     const more = selectedId != null
       ? { kind: "genre", type: key === "genreSeries" ? "tv" : "movie", genreId: selectedId, genreName: currentName }
       : null;
@@ -349,51 +344,7 @@ export default function HomePage({
       <div key={key} className="section">
         <div className="section-title" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
           <span>{title}</span>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              background: "var(--surface)",
-              border: "1px solid var(--border)",
-              borderRadius: 6,
-              fontSize: 13,
-              overflow: "hidden",
-            }}
-          >
-            <button
-              tabIndex={-1}
-              onClick={cyclePrev}
-              style={{
-                background: "none", border: "none", color: "var(--text)",
-                padding: "4px 12px", cursor: "pointer", opacity: 0.5,
-                fontSize: 15, lineHeight: 1,
-              }}
-              aria-label="Previous genre"
-            >‹</button>
-            <button
-              tabIndex={0}
-              data-focusable
-              onKeyDown={(e) => {
-                if (e.key === "ArrowLeft") { e.preventDefault(); cyclePrev(e); }
-                else if (e.key === "ArrowRight") { e.preventDefault(); cycleNext(e); }
-              }}
-              style={{
-                background: "none", border: "none", color: "var(--text)",
-                padding: "4px 0", cursor: "default",
-                minWidth: "8rem", textAlign: "center", fontSize: 13,
-              }}
-            >{currentName}</button>
-            <button
-              tabIndex={-1}
-              onClick={cycleNext}
-              style={{
-                background: "none", border: "none", color: "var(--text)",
-                padding: "4px 12px", cursor: "pointer", opacity: 0.5,
-                fontSize: 15, lineHeight: 1,
-              }}
-              aria-label="Next genre"
-            >›</button>
-          </div>
+          <GenrePicker genres={genres} selectedId={selectedId} onSelect={onSelectGenre} />
         </div>
         {items && items.length > 0 ? (
           <div className="cards-row">
@@ -456,33 +407,48 @@ export default function HomePage({
     );
   };
 
-  const renderCarouselOrList = (key, title, titleHighlight, items, opts = {}) => {
-    if (!items || items.length === 0) return null;
+
+  // Recently Added / Trending / Top Rated: one row, "[ Movies | Series ]" in the
+  // title; Show More opens the full list of the picked type.
+  // lists = { movie, tv } (default: this row's deduped lists); more(type) = the
+  // Show More target for that tab (default: its one-type feed, if it has one).
+  const renderTabbedRow = (key, title, lists = deduplicatedItems[key] || {}, more = null) => {
+    const type = tabs[key] === "tv" ? "tv" : "movie";
+    const items = (lists[type] || []).slice(0, more ? SHOW_MORE_ROW_TITLES : undefined);
+    const moreTarget = more ? more(type)
+      : TABBED_FEEDS[key] ? { kind: "feed", feed: TABBED_FEEDS[key][type] } : null;
+    if (!(lists.movie?.length || lists.tv?.length)) return null;
+    const noun = type === "tv" ? "series" : "movies";
     return (
       <div key={key} className="section">
-        <div className="section-title">
-          {title}{titleHighlight && <> &nbsp;<span style={{ color: "var(--red)" }}>{titleHighlight}</span></>}
+        <div className="section-title row-title-tabs">
+          <span>{title}</span>
+          <TypeTabs value={type} onChange={(t) => setTab(key, t)} label={title} />
         </div>
-        <div className="cards-row">
-          {items.map((item) => {
-            const type = item.media_type === "tv" ? "tv" : "movie";
-            const rd = enrichedRatingsMap[`${type}_${item.id}`] || {};
-            return (
-              <MediaCard {...expandProps}
-                key={`${item.media_type}_${item.id}`}
-                item={item}
-                onClick={() => onSelect(item)}
-                progress={0}
-                watched={watched}
-                onMarkWatched={onMarkWatched}
-                onMarkUnwatched={onMarkUnwatched}
-                ageRating={rd.cert}
-                restricted={rd.restricted}
-              />
-            );
-          })}
-          {opts.more && renderShowMore(key, opts.more, opts.moreSub || "See the full list")}
-        </div>
+        {items.length ? (
+          <div className="cards-row">
+            {items.map((item) => {
+              const rd = enrichedRatingsMap[`${type}_${item.id}`] || {};
+              return (
+                <MediaCard {...expandProps}
+                  key={`${item.media_type}_${item.id}`}
+                  item={item}
+                  onClick={() => onSelect(item)}
+                  progress={0}
+                  watched={watched}
+                  onMarkWatched={onMarkWatched}
+                  onMarkUnwatched={onMarkUnwatched}
+                  ageRating={rd.cert}
+                  restricted={rd.restricted}
+                />
+              );
+            })}
+            {moreTarget && renderShowMore(key, moreTarget,
+              moreTarget.kind === "library" ? `All saved ${noun}` : `All ${title.toLowerCase()} ${noun}`)}
+          </div>
+        ) : (
+          <div style={{ color: "var(--text3)", fontSize: 13, padding: "16px 0" }}>Nothing here right now.</div>
+        )}
       </div>
     );
   };
@@ -632,18 +598,19 @@ export default function HomePage({
           );
         }
 
-        // Watchlist (9 + Show More → Library, which lists everything saved)
+        // Watchlist: Movies / Series switch, 9 + Show More → Library when that
+        // type has more than 9 saved. The viewer's own list: not deduped.
         if (id === "watchlist") {
-          const more = savedList.length > SHOW_MORE_ROW_TITLES;
-          return renderCardRow("watchlist", "My Watchlist", savedList.slice(0, SHOW_MORE_ROW_TITLES),
-            more ? { more: { kind: "library" }, moreSub: "Your whole watchlist" } : {});
+          const lists = {
+            movie: savedList.filter((i) => i.media_type !== "tv"),
+            tv: savedList.filter((i) => i.media_type === "tv"),
+          };
+          return renderTabbedRow("watchlist", "My Watchlist", lists,
+            (type) => (lists[type].length > SHOW_MORE_ROW_TITLES ? { kind: "library" } : null));
         }
 
         // Recently Added
-        if (id === "recentlyAdded") {
-          return renderCardRow("recentlyAdded", "Recently Added", deduplicatedItems.recentlyAdded || [],
-            { more: { kind: "feed", feed: "recentlyAdded" }, moreSub: "All new releases" });
-        }
+        if (id === "recentlyAdded") return renderTabbedRow("recentlyAdded", "Recently Added");
 
         // Shared Library (cross-profile)
         if (id === "sharedLibrary") {
@@ -690,29 +657,12 @@ export default function HomePage({
           return renderCardRow("jsonCatalogue", "My Catalogue", jsonCatalogueItems, { badge: "📂" });
         }
 
-        // You Would Love This
-        if (id === "similar") {
-          if ((deduplicatedItems.similar || []).length === 0) return null;
-          return renderCarouselOrList("similar", "You Would Love This", null, deduplicatedItems.similar);
-        }
+        // You Would Love This (Movies / Series switch, no Show More)
+        if (id === "similar") return renderTabbedRow("similar", "You Would Love This");
 
-        // Trending Movies
-        if (id === "trendingMovies") {
-          return renderCarouselOrList("trendingMovies", "Trending Movies", null, deduplicatedItems.trendingMovies || [],
-            { more: { kind: "feed", feed: "trendingMovies" }, moreSub: "All trending movies" });
-        }
-
-        // Trending Series
-        if (id === "trendingTV") {
-          return renderCarouselOrList("trendingTV", "Trending Series", null, deduplicatedItems.trendingTV || [],
-            { more: { kind: "feed", feed: "trendingTV" }, moreSub: "All trending series" });
-        }
-
-        // Top Rated
-        if (id === "topRated") {
-          return renderCarouselOrList("topRated", "Top Rated", null, deduplicatedItems.topRated || [],
-            { more: { kind: "feed", feed: "topRated" }, moreSub: "All top rated" });
-        }
+        // Trending / Top Rated (Movies / Series switch)
+        if (id === "trending") return renderTabbedRow("trending", "Trending");
+        if (id === "topRated") return renderTabbedRow("topRated", "Top Rated");
 
         // Genre rows
         if (id === "genreMovies") return renderGenreRow("genreMovies", "Movies", deduplicatedItems.genreMovies || [], movieGenres, selectedMovieGenreId, setSelectedMovieGenreId);

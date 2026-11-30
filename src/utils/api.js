@@ -169,7 +169,6 @@ let _lastGoodServer = null;
 export const rememberGoodServer = (id) => {
   if (SERVERS.some((s) => s.id === id)) _lastGoodServer = id;
 };
-export const lastGoodServer = () => _lastGoodServer;
 
 export function getServerUrls(type, id, season, ep, preferred = _lastGoodServer) {
   const path = type === "movie" ? `/movie/${id}` : `/tv/${id}/${season}/${ep}`;

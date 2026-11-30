@@ -55,7 +55,7 @@ function CustomSourcesSection({ isAdmin }) {
   async function testUrl(key, url) {
     setTestStatus((s) => ({ ...s, [key]: "testing" }));
     try {
-      const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(6000), mode: "no-cors" });
+      await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(6000), mode: "no-cors" });
       setTestStatus((s) => ({ ...s, [key]: "ok" }));
     } catch {
       setTestStatus((s) => ({ ...s, [key]: "error" }));

@@ -37,10 +37,18 @@ public class TokenRelayServer extends NanoHTTPD {
             return cors(newFixedLengthResponse(Response.Status.OK, "application/json", json));
         }
 
-        // GET /api/token-status — TV polls this while QR screen is showing
+        // GET /api/token-status — TV polls this while QR screen is showing.
+        // One-shot: the token is handed over once and wiped, so nothing else on
+        // the network can read it afterwards (it used to stay here until the app
+        // closed). Both setup screens stop polling once they have it.
         if (uri.equals("/api/token-status") && method == Method.GET) {
-            String json = pendingToken != null
-                ? "{\"token\":\"" + pendingToken.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}"
+            String token;
+            synchronized (this) {
+                token = pendingToken;
+                pendingToken = null;
+            }
+            String json = token != null
+                ? "{\"token\":\"" + token.replace("\\", "\\\\").replace("\"", "\\\"") + "\"}"
                 : "{\"token\":null}";
             return cors(newFixedLengthResponse(Response.Status.OK, "application/json", json));
         }
@@ -57,7 +65,7 @@ public class TokenRelayServer extends NanoHTTPD {
                         int start = postBody.indexOf("\"", keyIdx + 7) + 1;
                         int end = postBody.indexOf("\"", start);
                         if (start > 0 && end > start) {
-                            pendingToken = postBody.substring(start, end);
+                            synchronized (this) { pendingToken = postBody.substring(start, end); }
                             Log.i(TAG, "Token received from phone");
                         }
                     }
@@ -101,10 +109,6 @@ public class TokenRelayServer extends NanoHTTPD {
             Log.e(TAG, "Error getting local IP", e);
         }
         return null;
-    }
-
-    public void clear() {
-        pendingToken = null;
     }
 
     private String getPhoneSetupHtml() {

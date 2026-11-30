@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  TABBED_FEEDS,
   discoverPath,
   mergeResults,
   lastPage,
@@ -93,7 +94,14 @@ describe("genre Show More paging", () => {
     expect(asked).toEqual([discoverPath("tv", 80, 2)]);
     expect(browseTitle({ kind: "genre", type: "tv", genreName: "Crime" }).title).toBe("Crime Series");
     expect(browseTitle({ kind: "feed", feed: "trendingMovies" }).title).toBe("Trending Movies");
-    expect(Object.keys(FEEDS)).toEqual(["recentlyAdded", "trendingMovies", "trendingTV", "topRated"]);
+    expect(Object.keys(FEEDS)).toEqual(["recentlyAdded", "trendingMovies", "trendingTV", "topRated",
+      "recentlyAddedMovies", "recentlyAddedTV", "topRatedMovies", "topRatedTV"]);
+    // Every switch tab opens a one-type feed of the right type.
+    for (const tabs of Object.values(TABBED_FEEDS)) {
+      for (const [type, feed] of Object.entries(tabs)) {
+        expect(FEEDS[feed].sources.map((s) => s.type)).toEqual([type]);
+      }
+    }
   });
 
   it("remembers recent grids for Back, dropping the oldest", () => {

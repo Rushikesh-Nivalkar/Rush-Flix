@@ -14,10 +14,11 @@ import java.util.Locale;
 /**
  * Blocks ad/tracker requests made inside the overlay player WebView.
  *
- * The list (assets/adblock/domains.txt) is HaGeZi Pro + scripts/adblock-custom.txt,
- * refreshed with `npm run update:blocklist`. A listed domain also blocks its
- * subdomains. ~200k domains are kept as a sorted array of 64-bit FNV-1a hashes
- * (~1.6 MB) instead of Strings, so it stays light on Fire TV sticks.
+ * The list (assets/adblock/domains.txt) is HaGeZi Pro + Pop-Up Ads + Threat
+ * Intel mini + FMHY Unsafe Sites + scripts/adblock-custom.txt, refreshed with
+ * `npm run update:blocklist`. A listed domain also blocks its subdomains.
+ * ~350k domains are kept as a sorted array of 64-bit FNV-1a hashes (~2.8 MB)
+ * instead of Strings, so it stays light on Fire TV sticks.
  *
  * Video streams come from throwaway domains too, so nothing is blocked by
  * pattern here — only by exact list entry. Script-level blocking of ad loaders
@@ -29,7 +30,8 @@ final class AdBlocker {
 
     // Hosts the player needs — never blocked, even if a list ever includes them.
     private static final String[] NEVER = {
-        "cineby.homes", "cloudorchestranova.com", "vsembed.ru", "vidsrc.sh", "vidapi.cloud",
+        "cineby.homes", "cloudorchestranova.com", "stellarconductornexus.com", "vsembed.ru", "vidsrc.sh", "vidapi.cloud",
+        "vidrock.net", "vixsrc.to", "vidnest.fun",
         "themoviedb.org", "tmdb.org", "jsdelivr.net", "opensubtitles.org",
     };
 

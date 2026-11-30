@@ -582,6 +582,36 @@ input:focus,
 .cards-row .card .card-poster { aspect-ratio: auto; height: calc(var(--tv-card-w) * 1.5); }
 .card--expanded .card-overlay { display: none; }
 
+/* Top 10 rank (Platforms page): a big outlined number on the poster, bottom-left,
+   its foot cut off by the poster edge. When the card widens it shrinks and slides
+   to the bottom-right corner of the wide card (over the backdrop, clear of the
+   details on the left), turning solid white — same timing as the widening.
+   Shrink = scale around its bottom-right corner, then translateX(-100%) puts that
+   corner on `left`, so 1- and 2-digit numbers end the same distance from the edge. */
+.card-rank {
+  position: absolute; z-index: 3; pointer-events: none;
+  left: calc(var(--tv-card-w) * 0.05);
+  bottom: calc(var(--tv-card-w) * -0.1);
+  font-family: var(--font-display); line-height: 1; letter-spacing: -0.02em;
+  font-size: calc(var(--tv-card-w) * 0.78);
+  color: rgba(0, 0, 0, 0.55);
+  -webkit-text-stroke: 3px rgba(255, 255, 255, 0.95); /* old webOS: no max() */
+  -webkit-text-stroke: max(3px, calc(var(--tv-card-w) * 0.011)) rgba(255, 255, 255, 0.95);
+  text-shadow: 0 0.3rem 1.4rem rgba(0, 0, 0, 0.55);
+  transform-origin: 100% 100%;
+  transition: left 0.34s cubic-bezier(0.4, 0, 0.2, 1), bottom 0.34s cubic-bezier(0.4, 0, 0.2, 1),
+    transform 0.34s cubic-bezier(0.4, 0, 0.2, 1), color 0.25s ease, -webkit-text-stroke-color 0.25s ease;
+}
+.card--expanded .card-rank {
+  left: calc(var(--tv-card-wide) - var(--tv-card-w) * 0.07);
+  bottom: calc(var(--tv-card-w) * 0.02);
+  transform: translateX(-100%) scale(0.38);
+  color: #fff;
+  -webkit-text-stroke-color: transparent;
+  transition-duration: 0.45s, 0.45s, 0.45s, 0.3s, 0.3s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
 .card-expand {
   position: absolute; top: 0; bottom: 0; left: 0;
   width: var(--tv-card-wide);
@@ -823,6 +853,8 @@ input:focus,
   body:not(.no-anim) .card-expand-body > * { animation-duration: 0.5s !important; }
   body:not(.no-anim) .card-poster img.card-expand-logo { transition-duration: 0.4s !important; }
   body:not(.no-anim) .card-expand-trailer { transition-duration: 0.2s !important; }
+  body:not(.no-anim) .card-rank { transition-duration: 0.34s, 0.34s, 0.34s, 0.25s, 0.25s !important; }
+  body:not(.no-anim) .card--expanded .card-rank { transition-duration: 0.45s, 0.45s, 0.45s, 0.3s, 0.3s !important; }
 }
 .no-anim *, .no-anim *::before, .no-anim *::after {
   animation-duration: 0.01ms !important;
@@ -2120,6 +2152,65 @@ input:focus,
   text-transform: none;
   color: var(--text);
 }
+
+/* ── Platforms page ───────────────────────────────────────────────────────── */
+/* Wide brand-coloured tiles with the platform's wordmark, rows of 10 — all 10
+   fit in the space of the 5 Home cards (sized from the card width, so it scales
+   with every screen). The background comes from platformTileBg() in
+   utils/platforms.js. */
+:root { --platform-tile: calc((var(--tv-card-w) * 5 + 1.11rem * 4 - 0.9rem * 9) / 10); }
+.platform-row { gap: 0.9rem; }
+.platform-row + .platform-row { margin-top: -0.6rem; }
+.platform-tile {
+  position: relative; flex-shrink: 0;
+  width: var(--platform-tile); height: calc(var(--platform-tile) * 0.565);
+  display: flex; align-items: center; justify-content: center;
+  padding: 0; border: 2px solid transparent; border-radius: 0.55rem; overflow: hidden;
+  color: var(--text); cursor: pointer; font: inherit;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.2s ease;
+}
+/* Soft sheen top-left, like light on glass */
+.platform-tile::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(120% 90% at 15% 0%, rgba(255,255,255,0.14), rgba(255,255,255,0) 60%);
+}
+.platform-tile-logo {
+  position: relative; max-width: 72%; max-height: 46%;
+  object-fit: contain; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.35));
+}
+.platform-tile-logo--white { filter: brightness(0) invert(1) drop-shadow(0 2px 6px rgba(0,0,0,0.35)); }
+.platform-tile-icon { position: relative; height: 62%; aspect-ratio: 1; border-radius: 18%; }
+.platform-tile-name {
+  position: relative; padding: 0 0.6rem; text-align: center; font-weight: 800;
+  font-size: calc(var(--platform-tile) * 0.11); line-height: 1.1;
+}
+/* No global focus ring: the tile itself gets the red card-focus look. */
+.platform-row .platform-tile:focus,
+.platform-tile:hover {
+  outline: none; transform: scale(1.06); z-index: 10;
+  border-color: var(--red); box-shadow: var(--card-focus-glow);
+}
+/* The picked platform keeps a red border. */
+.platform-tile--selected { border-color: var(--red); }
+/* Its lists below: same rows as Home. Loading / empty note in place of a row. */
+.platform-list-note { color: var(--text3); font-size: 0.85rem; padding: 0.6rem 0.75rem 1.4rem; }
+/* Row title with a "[ Movies | Series ]" pill switch (TypeTabs): Platforms Top 10,
+   Home Recently Added / Trending / Top Rated */
+.row-title-tabs { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.top-tabs {
+  display: inline-flex; gap: 0.25rem; padding: 0.25rem;
+  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 999px;
+}
+.top-tab {
+  border: 2px solid transparent; background: none; color: var(--text3);
+  font-family: var(--font-body); font-size: 0.85rem; font-weight: 600; letter-spacing: normal; text-transform: none;
+  padding: 0.42rem 1.2rem; border-radius: 999px; cursor: pointer;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.top-tab:hover { color: var(--text); }
+.top-tab--active { background: rgba(255,255,255,0.14); color: var(--text); }
+.top-tabs .top-tab:focus { outline: none; transform: none; box-shadow: none; border-color: var(--red); color: var(--text); }
 
 /* ── Live TV Page ──────────────────────────────────────────────────────────── */
 .live-tv-layout {

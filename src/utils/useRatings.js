@@ -28,14 +28,10 @@ function writeCache(cache) {
 // Evict entries older than TTL and return the cleaned cache
 function evictStale(cache) {
   const now = Date.now();
-  let changed = false;
   for (const key of Object.keys(cache)) {
-    if (now - cache[key].ts > CACHE_TTL) {
-      delete cache[key];
-      changed = true;
-    }
+    if (now - cache[key].ts > CACHE_TTL) delete cache[key];
   }
-  return cache; // mutated in-place; caller uses return value as signal via changed flag
+  return cache; // mutated in place
 }
 
 /**

@@ -7,13 +7,30 @@ import { todayISO, onlyReleased } from "./release";
 // TMDB refuses list pages above 500.
 export const MAX_DISCOVER_PAGES = 500;
 
+// Only what the platform includes (subscription, free or with ads) — not titles
+// it merely rents or sells.
+const providerQuery = (provider) => provider
+  ? `&with_watch_providers=${encodeURIComponent(provider.id)}&watch_region=${encodeURIComponent(provider.region)}` +
+    "&with_watch_monetization_types=flatrate%7Cfree%7Cads"
+  : "";
+
 // Same sort/filter as the home genre rows, so the grid starts with the row's titles.
 // Released titles only (TMDB filters by date, so pages stay full).
-export function discoverPath(type, genreId, page, today = todayISO()) {
+// provider = { id, region } limits it to one platform (Platforms page).
+export function discoverPath(type, genreId, page, today = todayISO(), provider = null) {
   const kind = type === "tv" ? "tv" : "movie";
   const dateField = kind === "tv" ? "first_air_date.lte" : "primary_release_date.lte";
   return `/discover/${kind}?with_genres=${encodeURIComponent(genreId)}` +
-    `&sort_by=vote_average.desc&vote_count.gte=100&${dateField}=${today}&page=${page}`;
+    `&sort_by=vote_average.desc&vote_count.gte=100&${dateField}=${today}${providerQuery(provider)}&page=${page}`;
+}
+
+// A platform's Top 10: most popular released titles on it right now.
+// vote_count.gte keeps out obscure entries with a popularity spike.
+export function platformTopPath(type, provider, today = todayISO()) {
+  const kind = type === "tv" ? "tv" : "movie";
+  const dateField = kind === "tv" ? "first_air_date.lte" : "primary_release_date.lte";
+  return `/discover/${kind}?sort_by=popularity.desc&vote_count.gte=20&${dateField}=${today}` +
+    `${providerQuery(provider)}&page=1`;
 }
 
 // Fixed home rows that can be opened in full. Sources match the row's own fetch
@@ -39,17 +56,46 @@ export const FEEDS = {
     sub: "Highest rated movies and series",
     sources: [{ type: "movie", path: "/movie/top_rated" }, { type: "tv", path: "/tv/top_rated" }],
   },
+  // One type each: Show More from Home rows with a Movies / Series switch.
+  recentlyAddedMovies: {
+    title: "Recently Added Movies",
+    sub: "New in cinemas",
+    sources: [{ type: "movie", path: "/movie/now_playing" }],
+  },
+  recentlyAddedTV: {
+    title: "Recently Added Series",
+    sub: "Series on air now",
+    sources: [{ type: "tv", path: "/tv/on_the_air" }],
+  },
+  topRatedMovies: {
+    title: "Top Rated Movies",
+    sub: "Highest rated movies",
+    sources: [{ type: "movie", path: "/movie/top_rated" }],
+  },
+  topRatedTV: {
+    title: "Top Rated Series",
+    sub: "Highest rated series",
+    sources: [{ type: "tv", path: "/tv/top_rated" }],
+  },
+};
+
+// Home rows with a Movies / Series switch → the Show More feed for each tab.
+export const TABBED_FEEDS = {
+  recentlyAdded: { movie: "recentlyAddedMovies", tv: "recentlyAddedTV" },
+  trending: { movie: "trendingMovies", tv: "trendingTV" },
+  topRated: { movie: "topRatedMovies", tv: "topRatedTV" },
 };
 
 const kindOf = (type) => (type === "tv" ? "tv" : "movie");
 const itemKey = (i, fallback) => `${kindOf(i.media_type || fallback)}_${i.id}`;
 
-// browse = { kind: "genre", type, genreId, genreName } | { kind: "feed", feed }
+// browse = { kind: "genre", type, genreId, genreName, provider? } | { kind: "feed", feed }
+// provider = { id, name, region } (Platforms page genre rows)
 export function browseSources(browse) {
   if (browse?.kind === "feed") return FEEDS[browse.feed]?.sources || [];
   const kind = kindOf(browse?.type);
   // The released-only date filter stays in the path; &page is re-added per page.
-  return [{ type: kind, path: discoverPath(kind, browse?.genreId, 1).replace(/&page=1$/, "") }];
+  return [{ type: kind, path: discoverPath(kind, browse?.genreId, 1, todayISO(), browse?.provider).replace(/&page=1$/, "") }];
 }
 
 export function browseTitle(browse) {
@@ -58,10 +104,11 @@ export function browseTitle(browse) {
     return { title: f?.title || "", sub: f?.sub || "", noun: f?.title || "" };
   }
   const label = `${browse?.genreName || ""} ${browse?.type === "tv" ? "Series" : "Movies"}`.trim();
-  return { title: label, sub: "Top rated first", noun: label };
+  const on = browse?.provider?.name ? ` on ${browse.provider.name}` : "";
+  return { title: label + on, sub: "Top rated first", noun: label + on };
 }
 
-export const pagePath = (path, page) => `${path}${path.includes("?") ? "&" : "?"}page=${page}`;
+const pagePath = (path, page) => `${path}${path.includes("?") ? "&" : "?"}page=${page}`;
 
 // Alternate items from several lists (movie, series, movie, …), like the home rows.
 export function interleave(lists) {
@@ -111,9 +158,10 @@ export async function fetchBrowsePage(browse, page, fetcher) {
 const _browse = new Map(); // key → { items, page, totalPages, focusIdx }
 const MAX_KEPT = 6;
 
-export const browseKey = (type, genreId) => `${kindOf(type)}_${genreId}`;
+export const browseKey = (type, genreId, providerId) =>
+  `${kindOf(type)}_${genreId}${providerId != null ? `_p${providerId}` : ""}`;
 export const browseKeyFor = (browse) =>
-  browse?.kind === "feed" ? `feed_${browse.feed}` : browseKey(browse?.type, browse?.genreId);
+  browse?.kind === "feed" ? `feed_${browse.feed}` : browseKey(browse?.type, browse?.genreId, browse?.provider?.id);
 
 export function getBrowseState(key) {
   return _browse.get(key) || null;
@@ -126,5 +174,10 @@ export function saveBrowseState(key, state) {
 }
 
 // Home remembers the picked genres and which "Show More" tile to refocus on Back.
-const _home = { movieGenreId: null, tvGenreId: null, focusShowMore: null };
+// tabs: Movies / Series pick per switch row ({ recentlyAdded: "movie", … }).
+const _home = { movieGenreId: null, tvGenreId: null, focusShowMore: null, tabs: {} };
 export const homeGenreMemory = _home;
+
+// Platforms page (session): picked genres and Top 10 tab (shared by all
+// platforms), and where to put focus after Back.
+export const platformMemory = { movieGenreId: null, tvGenreId: null, topType: "movie", returnFocus: null };

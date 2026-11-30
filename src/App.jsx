@@ -12,6 +12,7 @@ import { tmdbFetch, setApiErrorHandlers } from "./utils/api";
 import { fetchAllCatalogues } from "./utils/jsonCatalogue";
 import { getLanSyncConfig, pullSync, schedulePush } from "./utils/lanSync";
 import { useTVNavigation } from "./utils/tvNav";
+import { browseKeyFor } from "./utils/genreBrowse";
 import {
   setActiveProfileId, getActiveProfile,
 } from "./utils/profiles";
@@ -27,6 +28,7 @@ const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const SourcesPage = lazy(() => import("./pages/SourcesPage"));
 const LiveTVPage = lazy(() => import("./pages/LiveTVPage"));
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
+const PlatformsPage = lazy(() => import("./pages/PlatformsPage"));
 
 export default function App() {
   // ── webOS back button remap (keyCode 461 → Escape, dispatched on document) ─
@@ -555,7 +557,7 @@ export default function App() {
   }, [pStore]);
 
   // ── LAN sync ─────────────────────────────────────────────────────────────
-  const [lanSyncStatus, setLanSyncStatus] = useState(null); // null | "ok" | "error"
+  // Failures are silent: the app works the same without sync.
 
   // Pull on startup
   useEffect(() => {
@@ -566,16 +568,15 @@ export default function App() {
         if (data.saved)    { setSaved(data.saved);    pStore.set("saved", data.saved); }
         if (data.progress) { setProgress(data.progress); pStore.set(STORAGE_KEYS.WATCH_PROGRESS, data.progress); }
         if (data.watched)  { setWatched(data.watched);  pStore.set(STORAGE_KEYS.WATCHED, data.watched); }
-        setLanSyncStatus("ok");
       })
-      .catch(() => setLanSyncStatus("error"));
+      .catch(() => {});
   }, [pStore]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Schedule push whenever synced state changes
   useEffect(() => {
     const cfg = getLanSyncConfig();
     if (!cfg.enabled || !cfg.url) return;
-    schedulePush(cfg.url, saved, progress, watched, () => setLanSyncStatus("error"));
+    schedulePush(cfg.url, saved, progress, watched);
   }, [saved, progress, watched]);
 
   // ── Computed ──────────────────────────────────────────────────────────────
@@ -616,11 +617,6 @@ export default function App() {
     if (librarySort === "year") return [...list].sort((a, b) => (b.year || "").localeCompare(a.year || ""));
     return list;
   }, [saved, savedOrder, librarySort]);
-
-  const handleReorderSaved = useCallback((newOrder) => {
-    setSavedOrder(newOrder);
-    pStore?.set("savedOrder", newOrder);
-  }, [pStore]);
 
   // ── Profile selection ─────────────────────────────────────────────────────
   function handleSelectProfile(profile) {
@@ -720,7 +716,7 @@ export default function App() {
             )}
             {page === "browse" && selected && (
               <BrowsePage
-                key={selected.kind === "feed" ? `feed_${selected.feed}` : `${selected.type}_${selected.genreId}`}
+                key={browseKeyFor(selected)}
                 browse={selected}
                 apiKey={apiKey}
                 offline={offline}
@@ -770,6 +766,17 @@ export default function App() {
                 continueEntry={inProgress.find((e) =>
                   e.media_type !== "movie" && String(e.id) === String(selected.id) && e.season != null)}
                 offline={offline}
+              />
+            )}
+            {page === "platforms" && (
+              <PlatformsPage
+                apiKey={apiKey}
+                offline={offline}
+                onSelect={handleSelectResult}
+                watched={watched}
+                onMarkWatched={markWatched}
+                onMarkUnwatched={markUnwatched}
+                onShowMore={(browse) => navigate("browse", browse)}
               />
             )}
             {page === "history" && (

@@ -33,6 +33,7 @@ const MediaCard = memo(function MediaCard({
   expandOnFocus = false,
   apiKey,
   onTrailer,
+  rank, // Top 10 position: big number on the poster (moves to the corner when the card widens)
 }) {
   // expanded = card is wide; detailsShown = details mounted (they stay mounted
   // while the card narrows again so they can fade out instead of vanishing).
@@ -159,6 +160,7 @@ const MediaCard = memo(function MediaCard({
       >
         <div className="card-poster">
           {detailsShown && <CardExpand item={item} apiKey={apiKey} onTrailer={onTrailer} leaving={!expanded} />}
+          {rank != null && <span className="card-rank" aria-hidden="true">{rank}</span>}
           {item.poster_path ? (
             <img
               src={imgUrl(item.poster_path, "w342")}

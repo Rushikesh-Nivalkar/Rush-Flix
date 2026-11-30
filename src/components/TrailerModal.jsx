@@ -17,7 +17,7 @@ import { trailerSources } from "../utils/trailerSources";
 
 export const DEFAULT_INVIDIOUS_BASE = "https://inv.nadeko.net";
 
-export function getInvidiousBase() {
+function getInvidiousBase() {
   return (storage.get("invidiousBase") || DEFAULT_INVIDIOUS_BASE).replace(/\/$/, "");
 }
 

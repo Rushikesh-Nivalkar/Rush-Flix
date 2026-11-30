@@ -6,10 +6,14 @@ const FOCUSABLE = [
   '[data-focusable]',
 ].join(", ");
 
+// [data-nav-skip]: clickable (mouse / touch) but not an arrow-key stop. The Home
+// card's "See trailer" button sits a little below the cards, so it formed a row
+// of its own: Down landed on it instead of the next list, and Left from it
+// opened the menu.
 function getFocusableElements(container) {
   const root = container || document.body;
   return Array.from(root.querySelectorAll(FOCUSABLE)).filter(
-    (el) => !el.closest('[aria-hidden="true"]') && el.offsetParent !== null,
+    (el) => !el.closest('[aria-hidden="true"]') && !el.closest("[data-nav-skip]") && el.offsetParent !== null,
   );
 }
 
@@ -58,7 +62,11 @@ function scrollMainToShow(el) {
   const br = block && mainEl.contains(block) ? block.getBoundingClientRect() : null;
   const cur = mainEl.scrollTop;
   let target = cur;
-  if (cur + r.bottom <= bottom) target = 0;                       // fits on the first screen
+  // [data-no-top-snap]: no jump to the top for things that would fit on the
+  // first screen (Platforms lists: Up to the Top 10 tabs only moves the cursor;
+  // the page scrolls up when focus reaches the logos).
+  const snapTop = !el.closest("[data-no-top-snap]");
+  if (snapTop && cur + r.bottom <= bottom) target = 0;            // fits on the first screen
   else if (br && br.height <= bottom - top) target = cur + br.top - top;
   else if (r.top < top) target = cur + r.top - top;
   else if (r.bottom > bottom) target = cur + r.bottom - bottom;
@@ -152,7 +160,7 @@ function closestCx(items, targetCx) {
 //  - Right leaves it: back to the page element focus came from (else the nearest
 //    visible one at that height)
 let lastPageFocus = null;
-export const rememberPageFocus = (el) => { lastPageFocus = el; };
+const rememberPageFocus = (el) => { lastPageFocus = el; };
 
 function nearestPageEl(pageEls, fromEl) {
   const mainEl = document.querySelector(".tv-main");
@@ -171,8 +179,27 @@ function nearestPageEl(pageEls, fromEl) {
   }, null)?.el || null;
 }
 
+// "See trailer" on an expanded Home / Platforms card is not a normal stop (it
+// sits a little below the cards, so it used to form a "row" of its own). It is
+// reached on purpose instead: Down from the expanded card → the button; from
+// the button Up → back to the card, other keys behave as if on the card
+// (Down = next list, Left/Right = neighbouring cards). A card only expands after
+// focus rests on it, so quick Down presses still go straight to the next list.
+const TRAILER_BTN = ".card-expand-trailer";
+
 function getNextFocus(activeEl, direction) {
   const trap = document.querySelector("[data-nav-trap]"); // open dialog: stay inside it
+  if (!trap && direction === "down" && activeEl?.classList?.contains("card--expanded")) {
+    const btn = activeEl.querySelector(TRAILER_BTN);
+    if (btn && btn.offsetParent !== null && btn.tabIndex !== undefined) return btn;
+  }
+  if (!trap && activeEl?.matches?.(TRAILER_BTN)) {
+    const card = activeEl.closest(".card");
+    if (card) {
+      if (direction === "up") return card;
+      activeEl = card;
+    }
+  }
   const elements = getFocusableElements(trap);
   if (!elements.length) return null;
   if (!elements.includes(activeEl)) return elements[0];
@@ -185,7 +212,12 @@ function getNextFocus(activeEl, direction) {
   if (inNav) {
     if (direction === "left") return null;
     if (direction === "right") {
-      if (lastPageFocus && lastPageFocus.isConnected && pageEls.includes(lastPageFocus)) return lastPageFocus;
+      if (lastPageFocus && lastPageFocus.isConnected) {
+        if (pageEls.includes(lastPageFocus)) return lastPageFocus;
+        // It went away (e.g. a button inside a card that closed): back to its card.
+        const holder = pageEls.find((el) => el.contains(lastPageFocus));
+        if (holder) return holder;
+      }
       return pageEls.length ? nearestPageEl(pageEls, activeEl) : null;
     }
     // Up / Down: the menu is a vertical list, in document order.
@@ -300,11 +332,6 @@ export function useTVNavigation({ onBack } = {}) {
   }, []);
 
   return { navigate };
-}
-
-// Bring an element fully inside its horizontal row (e.g. a card that just widened).
-export function revealInRow(el) {
-  if (el && el.isConnected) scrollRowToShow(el);
 }
 
 // While a card is widening, keep it inside its row on EVERY frame: if its right

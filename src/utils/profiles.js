@@ -24,7 +24,7 @@ export function createProfile({ name, avatar = "🎬", pin = null, isKids = fals
   return { id, name, avatar, pin, isKids, isAdmin, createdAt: Date.now() };
 }
 
-export function getActiveProfileId() {
+function getActiveProfileId() {
   return localStorage.getItem(ACTIVE_PROFILE_KEY) || null;
 }
 

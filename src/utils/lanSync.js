@@ -6,7 +6,6 @@
 const SYNC_URL_KEY   = "rushflix_lanSyncUrl";
 const SYNC_ENABLED_KEY = "rushflix_lanSyncEnabled";
 const SYNC_LAST_KEY  = "rushflix_lanSyncLast";
-const SYNC_VERSION_KEY = "rushflix_lanSyncVersion";
 
 const PUSH_DEBOUNCE_MS = 5000;
 let pushTimer = null;
@@ -38,7 +37,7 @@ export async function pullSync(url) {
   return data; // { saved, progress, watched, updatedAt }
 }
 
-export async function pushSync(url, saved, progress, watched) {
+async function pushSync(url, saved, progress, watched) {
   const payload = buildPayload(saved, progress, watched);
   const res = await fetch(url, {
     method: "PUT",

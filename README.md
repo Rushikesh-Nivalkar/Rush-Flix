@@ -147,9 +147,11 @@ LG only lets you install your own apps through its **Developer Mode**, and you n
 ## What Rush Flix can do
 
 - **Browse & search** trending movies and TV shows, with posters, ratings, cast, trailers and "more like this". Anime gets richer details from [AniList](https://anilist.co/).
-- **Preview without opening.** On the Home page, a title you rest on widens to show its backdrop, cast, description and a **See trailer** button. Browsing lists only show titles that are already released.
+- **Platforms.** A menu page listing the streaming platforms (Netflix, Prime Video, Disney+, Apple TV+, HBO Max, Hulu, AMC+, Crunchyroll, JioHotstar and more) by logo. Pick one to see its Top 10 (switch between Movies and Series) and its movies and series by genre. Australian catalogues where the platform is available in Australia, otherwise its home country's (e.g. Hulu: US, JioHotstar: India).
+- **Preview without opening.** On the Home page, a title you rest on widens to show its backdrop, cast and description, and a **See trailer** button: on a TV remote press **Down** to reach it and **Enter** to play the trailer right there (Down again goes on to the next list). Browsing lists only show titles that are already released.
 - **Backup servers.** If the main player (Cineby) doesn't start a title, the Android app moves to the next server by itself (Vidrock, VixSrc, VidNest) at the same spot. Change server yourself any time: on a TV press **Back** while it's loading, or **hold Down** while it plays; on a phone tap the server label. LG TVs and browsers get a **Server** button.
-- **Show More on every list.** Home rows show 9 titles. At the end of Recently Added, Trending Movies, Trending Series, Top Rated and the genre rows (Action, Crime…), **Show More** opens the full list; more load as you scroll down, and Back returns you to the same spot. On Continue Watching and My Watchlist it opens your Library.
+- **Movies / Series switch.** My Watchlist, Recently Added, You Would Love This, Trending and Top Rated each have a **Movies | Series** switch in their title instead of separate rows, so the Home page is much shorter.
+- **Show More on every list.** Home rows show 9 titles. At the end of Recently Added, Trending, Top Rated and the genre rows (Action, Crime…), **Show More** opens the full list of what's shown (movies or series); more load as you scroll down, and Back returns you to the same spot. On Continue Watching and My Watchlist it opens your Library.
 - **Pick up where you left off.** Continue Watching remembers the exact second, plus a Watchlist and Watch History.
 - **Profiles** for everyone in the house (plus a Guest mode), each with their own progress and lists.
 - **TV-first controls:** everything works with the remote, including play/pause, ±10 s skip, an episode list while watching, and a Next Episode button. The menu sits on the left as a slim icon strip: press Left from the start of a row to open it.
@@ -168,7 +170,7 @@ LG only lets you install your own apps through its **Developer Mode**, and you n
 - **Players are third-party.** Rush Flix plays through Cineby, with Vidrock, VixSrc and VidNest as backups. If all four are down, nothing plays until one is back. The Android app follows Cineby automatically if it moves to a new web address.
 - **No single audio-language or quality menu.** That's decided by each player; switching server is the way to try a different language or quality.
 - **No subtitles for normal movies/shows.** Subtitles only work for your own direct video links.
-- **Ads inside the player:** the Android app (TV, phone, Fire TV) has a built-in ad blocker — pop-ups, ad overlays (like fake "Confirm you're not a robot" QR codes) and trackers are blocked. New ad networks appear all the time, so one may occasionally slip through until the next update. On LG TVs and in browsers, ads may still appear.
+- **Ads inside the player:** the Android app (TV, phone, Fire TV) has a built-in ad blocker — pop-ups, ad overlays (like fake "Confirm you're not a robot" QR codes), trackers and known scam or malware sites are blocked. New ad networks appear all the time, so one may occasionally slip through until the next update. On LG TVs and in browsers, ads may still appear.
 - **Live TV:** many channels are region-locked (a VPN on your router helps), and there's no TV guide or recording.
 - **Data stays on the device.** There's no cloud account; uninstalling deletes your profiles and history.
 - **No casting** to other screens.
@@ -220,5 +222,6 @@ The author provides this code for educational purposes. **Use at your own risk.*
 - [AniList](https://anilist.co/): anime metadata
 - [AniSkip](https://aniskip.com/): anime intro/outro timings
 - [iptv-org](https://github.com/iptv-org/iptv): free Live TV channel lists
-- [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) (GPL-3.0): the ad/tracker list built into the Android app
+- [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) (GPL-3.0): the ad, pop-up and malware lists built into the Android app (Pro, Pop-Up Ads, Threat Intel mini)
+- [FMHY Filterlist](https://github.com/fmhy/FMHYFilterlist): known unsafe and fake streaming sites, also blocked in the Android app
 - [StreamBert](https://github.com/truelockmc/streambert): original inspiration and architecture reference

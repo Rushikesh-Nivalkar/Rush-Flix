@@ -77,7 +77,7 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
    - `android/app/build.gradle` → `versionCode` (+1) and `versionName`
    - `src/utils/updateChecker.js` → fallback `APP_VERSION`
 3. Run the tests: `npm test` (Vitest, `tests/`). They also fail if the version numbers above disagree, and they run `PLAYER_SCRIPT` from `MainActivity.java` in a fake page, so a broken quote in the Java string shows up here.
-4. Refresh the ad blocklist: `npm run update:blocklist` (HaGeZi Pro + `scripts/adblock-custom.txt` → `android/app/src/main/assets/adblock/domains.txt`; commit it).
+4. Refresh the ad blocklist: `npm run update:blocklist` (the lists in `SOURCES` + `scripts/adblock-custom.txt` → `android/app/src/main/assets/adblock/domains.txt`; commit it). HaGeZi Pro must download; an extra list that fails is skipped with a `! skipped` warning — check the output.
 5. Build the APK (clean) and IPK as above. If Gradle fails, **don't** reuse whatever APK is left in `build/outputs`. It's the previous version.
 6. Verify the APK: signature SHA-256 starts `63cfea24`; `aapt2 dump badging` shows the new `versionCode`.
 7. Commit, tag `vX.Y.Z`, push, and create the GitHub release with **both** assets named exactly:
@@ -103,6 +103,11 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
 - **Backup servers (v2.11.0)** — `SERVERS` / `getServerUrls()` in `api.js`: Cineby → Vidrock → VixSrc → VidNest (FMHY-listed embeds, same `/movie/{id}` · `/tv/{id}/{s}/{e}` paths; tested streaming in desktop Chrome 2026-11-29). Only built-in player URLs get the list (`serverForUrl`); custom URLs stay single.
   - **Android:** `TVPlayer` calls `RushFlixBridge.openPlayerServers(json, seekTo)`. Java loads server 1; if nothing plays within `SERVER_WAIT_MS` (25 s) — or `PLAYER_SCRIPT` sees a short error page ("not found", "no sources"…) twice → `RushFlixProgress.notFound` — it loads the next server at the same position (`lastPlayTime`, else the resume point). Not while a puzzle / the pointer / the menu is up. Server menu (native `LinearLayout` on the decor view): **Back** before anything has played (Back again leaves), **hold Down** while playing, or tap the top-right server label on phones. A server that plays posts `rushflix_server_ok` → `rememberGoodServer` (session only) so the next title starts there. `loadNextEpisode` rewrites every server URL to the new episode.
   - **LG / browser:** the iframe can't report playback, so there's no auto-switch — a Server button over the player instead.
+- **Platforms page** (`PlatformsPage`, menu → Platforms, v2.11.2): top row of wide brand-coloured tiles with each platform's wordmark. The list is hand-picked in `utils/platforms.js` (`PLATFORMS`, best known first): TMDB has ~960 watch providers, mostly tiny or "… Amazon Channel" copies, ranked only per country. Each entry keeps the TMDB provider id (for "what's on it" later), the TMDB TV *network* id, that network's logo path (loaded from TMDB's image CDN, no API call, nothing bundled), a brand colour (`platformTileBg`, 8-digit hex so old webOS Chromium copes) and `white: true` where the TMDB logo is too dark for its tile. A logo that fails to load falls back to the name. Tiles in rows of 10, all on screen. The picked platform is saved as `platformSelected`.
+  - **Lists under the logos** (same `MediaCard` rows as Home: expanding cards, trailers, age badges): one Top 10 row with a Movies / Series pill switch in its title (`platformTopPath`: popularity, released, `vote_count.gte=20`; tab = `platformMemory.topType`, Enter/click switches; `MediaCard rank` draws the big outlined number on the poster, which shrinks and slides to the wide card's bottom-right corner on `.card--expanded` — `.card-rank` in tv.css, timing matches the widening), Movies / Series by genre (`discoverPath(…, provider)`, 9 + Show More). All use `with_watch_providers` + `watch_region` = the platform's `region` (AU where TMDB has it there, else its home market) and `with_watch_monetization_types=flatrate|free|ads` (included in the plan, not rent/buy).
+  - Show More opens `BrowsePage` with `browse.provider`; its cache key gets `_p<id>` (`browseKeyFor`) and App keys the page with it.
+  - Focus: picking a logo moves to the first title of the first list that has any (waits for the lists above it to load). Back from a title or Show More returns to that card / tile (`platformMemory.returnFocus`). Genres are shared across platforms for the session (`platformMemory`).
+  - `GenrePicker` and `ShowMoreTile` are shared with Home. The picker's ‹ › arrows are `data-nav-skip` (mouse only); the remote uses the genre name + Left/Right.
 - **Trailers** (`TrailerModal`, v2.11.0): plain `<iframe>` portaled to `<body>` (the old Electron `<webview>` never loaded on Android/webOS/web). YouTube privacy player (`youtube-nocookie.com`, IFrame API events) first, then Invidious (`utils/trailerSources.js`); 8 s per source.
 
 ### Android overlay player (`MainActivity.java`)
@@ -111,7 +116,7 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
 - **Commands carry an id and are applied once per frame.** The embed pages forward parent messages to their player frame too; without the id every command arrived twice (pause → instant resume).
 - Ad protection: popups refused (`onCreateWindow`), top-level navigation away from the player host blocked, `window.open` disabled in all frames.
 - **Ad blocking (v2.7.5)** — the Cineby player loads ad scripts *inside* its frames (e.g. the "Confirm you're not a robot" QR scam overlay). Two layers:
-  1. **Network** (`AdBlocker.java`, `shouldInterceptRequest`): every request from every frame is checked against `assets/adblock/domains.txt` (HaGeZi Pro + `scripts/adblock-custom.txt`, ~200k domains, kept as sorted 64-bit hashes); matches get an empty 204. Blocks trackers and known ad networks.
+  1. **Network** (`AdBlocker.java`, `shouldInterceptRequest`): every request from every frame is checked against `assets/adblock/domains.txt` (HaGeZi Pro + Pop-Up Ads + Threat Intel mini, FMHY Unsafe Sites, and `scripts/adblock-custom.txt` — ~350k domains since v2.11.2, kept as sorted 64-bit hashes). Both `update-blocklist.mjs` and `AdBlocker.java` have a `NEVER` list of player hosts (incl. the backup servers) that are never blocked; matches get an empty 204. Blocks trackers and known ad networks.
   2. **Script** (`PLAYER_SCRIPT`): refuses `<script src>` from third-party hosts on throwaway TLDs (`.cfd`, `.cyou`, `.rest`, `.space`…) — the ad loaders use random names there, faster than any list.
   - ⚠️ **Never block those TLDs at the network level**: the video streams come from throwaway domains too (e.g. `*.space` / `*.site` serving `/generate.php` + HLS) as fetch/XHR. Doing so broke playback in testing.
   - New ad domain seen? Check what it delivers first, then add it to `scripts/adblock-custom.txt` and run `npm run update:blocklist`.
@@ -150,6 +155,7 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
 - **One absolute scroll per press** (`focus({preventScroll:true})` + `scrollMainToShow`): anything on the first screen → top; inside a `.section` / `.library-section` that fits → section top; else minimal. Inner vertical scroll boxes are scrolled too (`scrollInnerToShow`). Rows: `scrollRowToShow` + `applyRowBleed`.
 - **Home expanding card** (v2.11.0): a focused Home card widens to the backdrop's 16:9 shape after 350 ms (`MediaCard expandOnFocus` → `CardExpand`); details prefetched after 120 ms (`loadCardExtras`); `pinInRow` keeps it in view frame by frame while it widens. Posters in rows have a fixed height so a narrowing card never pushes rows down.
 - **Show More** (v2.11.0): genre rows + Recently Added / Trending / Top Rated → `BrowsePage` (`utils/genreBrowse.js`). Browsing lists show **released titles only** (`utils/release.js`).
+- **Movies / Series switch** (v2.11.2, `components/TypeTabs.jsx`, `HomePage.renderTabbedRow`): My Watchlist, Recently Added, You Would Love This, Trending, Top Rated. Each row keeps both lists, deduped up front (`byType`), so flipping a switch never changes the rows below. Show More opens the one-type feed (`TABBED_FEEDS` → `FEEDS.recentlyAddedMovies` …); Watchlist → Library when that type has > 9. Tabs remembered for the session (`homeGenreMemory.tabs`). The two Trending rows became one layout id `trending`; `migrateLayout` (homeLayout.js) converts saved layouts. The switch has `data-no-top-snap`, so Up onto it never jumps the page to the top (see `scrollMainToShow`).
 
 ### Update checker (`src/utils/updateChecker.js`)
 - Android: native HTTP (`CapacitorHttp.request`). Browser/webOS: `fetch` to **`api.github.com/repos/…/releases/latest`**.
@@ -217,8 +223,8 @@ Rush-Flix/
 │   ├── check-updater.mjs         # Release check (npm run check:updater)
 │   ├── update-blocklist.mjs      # Refresh assets/adblock/domains.txt (npm run update:blocklist)
 │   ├── adblock-custom.txt        # Our own extra ad domains (merged into the blocklist)
-│   ├── package-webos.js          # webOS IPK builder
-│   └── gen-tv-banner.js          # Android TV launcher banner
+│   └── package-webos.js          # webOS IPK builder
+│   (TV banner / icons / splash come from projects/rush-flix-website/brand/build_assets.py)
 ├── docs/
 │   ├── feedback.html             # Feedback web form (GitHub Pages)
 │   └── DEVELOPMENT.md            # This file

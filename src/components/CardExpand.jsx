@@ -60,7 +60,8 @@ export default function CardExpand({ item, apiKey, onTrailer, leaving = false })
         {trailerKey && onTrailer && (
           <button
             className="card-expand-trailer"
-            tabIndex={leaving ? -1 : 0}
+            tabIndex={-1}
+            data-nav-skip
             onClick={playTrailer}
             onKeyDown={(e) => { if (e.key === "Enter") playTrailer(e); }}
           >
