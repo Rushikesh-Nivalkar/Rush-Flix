@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { PlayIcon } from "./Icons";
 import RushFlixLogo from "./RushFlixLogo";
+import { relayPort } from "../utils/relay";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 
@@ -46,7 +47,8 @@ function errorMessage(reason, status) {
 export default function SetupScreen({ onSave, onSkip, skipLabel }) {
   // Detect Capacitor (APK mode) vs web server mode
   const isCapacitor = !!(window.Capacitor?.isNativePlatform?.());
-  const apiBase = isCapacitor ? "http://localhost:8080" : "";
+  const port = relayPort();
+  const apiBase = isCapacitor ? `http://localhost:${port}` : "";
 
   const isLan = !isCapacitor && (
     window.location.hostname !== "localhost" &&
@@ -59,14 +61,14 @@ export default function SetupScreen({ onSave, onSkip, skipLabel }) {
   // In APK mode, fetch device's LAN IP from NanoHTTPD
   useEffect(() => {
     if (!isCapacitor) return;
-    fetch("http://localhost:8080/api/my-ip")
+    fetch(`${apiBase}/api/my-ip`)
       .then((r) => r.json())
       .then((d) => { if (d.ip) setDeviceIp(d.ip); })
       .catch(() => {});
-  }, [isCapacitor]);
+  }, [isCapacitor, apiBase]);
 
   const phoneUrl = isCapacitor
-    ? (deviceIp ? `http://${deviceIp}:8080/?setup=phone` : null)
+    ? (deviceIp ? `http://${deviceIp}:${port}/?setup=phone` : null)
     : (isLan ? `http://${window.location.host}/?setup=phone` : null);
 
   // Manual entry state

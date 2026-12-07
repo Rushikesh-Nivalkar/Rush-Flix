@@ -38,7 +38,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "MainActivity";
-    private TokenRelayServer tokenRelayServer;
+    private volatile TokenRelayServer tokenRelayServer; // read from the JS bridge thread
     private WebView overlayWebView;
     private boolean overlayVisible = false;
     private volatile double pendingSeekTo = 0;
@@ -388,6 +388,13 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setKeepAwake(String reason, boolean on) {
             updateKeepAwake(reason, on);
+        }
+
+        // Port of the phone-QR token relay (src/utils/relay.js); 0 = not running.
+        @JavascriptInterface
+        public int relayPort() {
+            TokenRelayServer s = tokenRelayServer;
+            return s != null ? s.getListeningPort() : 0;
         }
     }
 
@@ -1045,11 +1052,8 @@ public class MainActivity extends BridgeActivity {
         adBlocker.loadAsync(this);
         setupOverlayWebView(webView);
 
-        try {
-            tokenRelayServer = new TokenRelayServer();
-        } catch (Exception e) {
-            Log.e(TAG, "Failed to start token relay server", e);
-        }
+        tokenRelayServer = TokenRelayServer.startOnFreePort(this);
+        if (tokenRelayServer == null) Log.e(TAG, "Failed to start token relay server");
     }
 
     @Override

@@ -1252,23 +1252,23 @@ kbd {
     position: fixed;
     inset: 0;
     z-index: 9999;
-    background: rgba(0, 0, 0, 0.85);
+    background: rgba(0, 0, 0, 0.9);
     display: flex;
     align-items: center;
     justify-content: center;
     animation: fadeIn 0.2s ease;
-    backdrop-filter: blur(4px);
 }
 
+/* No blur behind, no rounded clipping (overflow: hidden) and no slide-in
+   animation around the video: on some Fire TV sticks these left the trailer
+   black with sound only. The header carries the rounded top corners. */
 .trailer-modal {
     width: 90vw;
     max-width: 960px;
     background: var(--surface);
     border-radius: 12px;
     border: 1px solid var(--border);
-    overflow: hidden;
     box-shadow: 0 24px 80px rgba(0, 0, 0, 0.8);
-    animation: slideUp 0.25s ease;
 }
 
 .trailer-modal-header {
@@ -1278,6 +1278,7 @@ kbd {
     padding: 14px 18px;
     border-bottom: 1px solid var(--border);
     background: var(--surface2);
+    border-radius: 12px 12px 0 0;
 }
 
 .trailer-modal-title {

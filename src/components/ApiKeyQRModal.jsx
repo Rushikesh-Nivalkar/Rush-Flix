@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { QRCodeSVG } from "qrcode.react";
+import { relayPort } from "../utils/relay";
 
 export default function ApiKeyQRModal({ setupType, label, onSave, onClose }) {
   const isCapacitor = !!(window.Capacitor?.isNativePlatform?.());
-  const apiBase = isCapacitor ? "http://localhost:8080" : "";
+  const port = relayPort();
+  const apiBase = isCapacitor ? `http://localhost:${port}` : "";
   const isLan = !isCapacitor &&
     window.location.hostname !== "localhost" &&
     window.location.hostname !== "127.0.0.1";
@@ -17,14 +19,14 @@ export default function ApiKeyQRModal({ setupType, label, onSave, onClose }) {
   // APK: fetch device LAN IP
   useEffect(() => {
     if (!isCapacitor) return;
-    fetch("http://localhost:8080/api/my-ip")
+    fetch(`${apiBase}/api/my-ip`)
       .then((r) => r.json())
       .then((d) => { if (d.ip) setDeviceIp(d.ip); })
       .catch(() => {});
-  }, [isCapacitor]);
+  }, [isCapacitor, apiBase]);
 
   const phoneUrl = isCapacitor
-    ? (deviceIp ? `http://${deviceIp}:8080/?setup=${setupType}` : null)
+    ? (deviceIp ? `http://${deviceIp}:${port}/?setup=${setupType}` : null)
     : (isLan ? `http://${window.location.host}/?setup=${setupType}` : null);
 
   // Await stale token consume before polling — prevents prior session token auto-closing modal

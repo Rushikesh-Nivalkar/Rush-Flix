@@ -1,5 +1,11 @@
 package com.rushflix.app;
 
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.util.Log;
 import java.io.IOException;
 import java.net.Inet4Address;
@@ -12,12 +18,29 @@ import fi.iki.elonen.NanoHTTPD;
 
 public class TokenRelayServer extends NanoHTTPD {
     private static final String TAG = "TokenRelayServer";
+    // 8080 first (what older setups expect). Others only if it's taken — e.g. Kodi's
+    // web server uses 8080 on many NVIDIA Shields. JS asks RushFlixBridge.relayPort().
+    static final int[] PORTS = { 8080, 8090, 8181, 8765 };
+    private final Context context;
     private volatile String pendingToken = null;
 
-    public TokenRelayServer() throws IOException {
-        super(8080);
+    public TokenRelayServer(Context context, int port) throws IOException {
+        super(port);
+        this.context = context.getApplicationContext();
         start(SOCKET_READ_TIMEOUT, false);
-        Log.i(TAG, "Token relay server started on port 8080");
+        Log.i(TAG, "Token relay server started on port " + port);
+    }
+
+    // Starts on the first free port in PORTS; null if none could be opened.
+    static TokenRelayServer startOnFreePort(Context context) {
+        for (int port : PORTS) {
+            try {
+                return new TokenRelayServer(context, port);
+            } catch (IOException e) {
+                Log.w(TAG, "Port " + port + " unavailable: " + e.getMessage());
+            }
+        }
+        return null;
     }
 
     @Override
@@ -91,22 +114,60 @@ public class TokenRelayServer extends NanoHTTPD {
         return r;
     }
 
+    // The address a phone on the same home network can reach. Asks Android for the
+    // Wi-Fi / Ethernet network (active one first). The old "first interface with an
+    // IPv4 address" could pick a VPN, Wi-Fi Direct or virtual interface — on an
+    // NVIDIA Shield the QR then pointed somewhere the phone couldn't connect to.
     private String getLocalIpAddress() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm != null) {
+                String ip = lanIpv4(cm, cm.getActiveNetwork());
+                if (ip != null) return ip;
+                for (Network n : cm.getAllNetworks()) {
+                    ip = lanIpv4(cm, n);
+                    if (ip != null) return ip;
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "ConnectivityManager lookup failed", e);
+        }
+        // Fallback: Wi-Fi / Ethernet interfaces by name, private addresses only.
         try {
             Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
             while (interfaces.hasMoreElements()) {
                 NetworkInterface iface = interfaces.nextElement();
-                if (!iface.isUp() || iface.isLoopback()) continue;
+                String name = iface.getName();
+                if (!iface.isUp() || iface.isLoopback() || iface.isVirtual() || name == null
+                        || !(name.startsWith("wlan") || name.startsWith("eth"))) continue;
                 Enumeration<InetAddress> addresses = iface.getInetAddresses();
                 while (addresses.hasMoreElements()) {
                     InetAddress addr = addresses.nextElement();
-                    if (!addr.isLoopbackAddress() && addr instanceof Inet4Address) {
+                    if (addr instanceof Inet4Address && addr.isSiteLocalAddress()) {
                         return addr.getHostAddress();
                     }
                 }
             }
         } catch (Exception e) {
             Log.e(TAG, "Error getting local IP", e);
+        }
+        return null;
+    }
+
+    // IPv4 address of a Wi-Fi or Ethernet network (never a VPN or mobile data).
+    private static String lanIpv4(ConnectivityManager cm, Network n) {
+        if (n == null) return null;
+        NetworkCapabilities caps = cm.getNetworkCapabilities(n);
+        if (caps == null || caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+                || !(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                     || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) return null;
+        LinkProperties lp = cm.getLinkProperties(n);
+        if (lp == null) return null;
+        for (LinkAddress la : lp.getLinkAddresses()) {
+            InetAddress a = la.getAddress();
+            if (a instanceof Inet4Address && !a.isLoopbackAddress() && !a.isLinkLocalAddress()) {
+                return a.getHostAddress();
+            }
         }
         return null;
     }

@@ -88,12 +88,25 @@ function scrollRowToShow(el) {
   if (!row || row === document.body) return;
   const r = el.getBoundingClientRect();
   const rr = row.getBoundingClientRect();
+  // Moving Right off a widened Home card: that card is about to narrow again,
+  // which pulls this one left by the difference. Measure where it will END UP —
+  // measuring it now (still pushed right) scrolled the row too far, then the
+  // narrowing slid everything back: the row jumped on every Right press until a
+  // card widened (very visible on slower Fire TV sticks).
+  let shift = 0;
+  const wide = row.querySelector(".card--expanded");
+  if (wide && wide !== el && !el.contains(wide)
+      && (wide.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+    shift = Math.max(0, wide.offsetWidth - el.offsetWidth);
+  }
+  const rLeft = r.left - shift;
+  const rRight = r.right - shift;
   const grow = r.width * 0.03 + 8;
   const edge = Math.max(24, window.innerWidth * 0.025);
   const right = Math.min(rr.right, window.innerWidth) - edge;
   const left = Math.max(rr.left, 0) + grow;
-  if (r.right + grow > right) row.scrollBy({ left: r.right + grow - right, behavior: "smooth" });
-  else if (r.left < left) row.scrollBy({ left: r.left - left, behavior: "smooth" });
+  if (rRight + grow > right) row.scrollBy({ left: rRight + grow - right, behavior: "smooth" });
+  else if (rLeft < left) row.scrollBy({ left: rLeft - left, behavior: "smooth" });
 }
 
 // Rows run to the screen's right edge: each row's right margin is pulled out to

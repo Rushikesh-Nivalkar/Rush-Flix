@@ -140,8 +140,10 @@ export default function TrailerModal({ trailerKey, title, onClose }) {
               allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
               allowFullScreen
               referrerPolicy="strict-origin-when-cross-origin"
-              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0,
-                opacity: status ? 0 : 1, transition: "opacity 0.25s" }}
+              // Always fully visible: the status box (z-index 2, black) covers it
+              // while loading. Fading it in from opacity 0 left the video black
+              // (sound only) on some Fire TV sticks.
+              style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
             />
           )}
         </div>

@@ -218,7 +218,7 @@ Rush-Flix/
 │   ├── MainActivity.java         # Overlay player, PLAYER_SCRIPT, remote keys, back button
 │   ├── AdBlocker.java            # Network-level ad/tracker blocking for the overlay player
 │   ├── ApkUpdaterPlugin.java     # In-app APK download + install
-│   └── TokenRelayServer.java     # Local server (port 8080) for phone QR setup
+│   └── TokenRelayServer.java     # Local server for phone QR setup (port 8080, else 8090/8181/8765 — JS asks RushFlixBridge.relayPort(), src/utils/relay.js); QR address from the Wi-Fi/Ethernet network
 ├── scripts/
 │   ├── check-updater.mjs         # Release check (npm run check:updater)
 │   ├── update-blocklist.mjs      # Refresh assets/adblock/domains.txt (npm run update:blocklist)

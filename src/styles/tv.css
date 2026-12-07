@@ -6,9 +6,14 @@
 /* ── Base TV layout ─────────────────────────────────────────── */
 :root {
   --tv-safe: 2.5vw;          /* 48px @ 1920px — overscan-safe margin */
+  /* Side menu size unit: 1rem, but never more than 2.3% of the screen height, so
+     the full menu (up to 10 items + logo + profile ≈ 39 units) always fits.
+     Fire TV sticks report a small page (e.g. 960×540) where text has a 14px
+     minimum — the menu ran off the bottom of the screen there. */
+  --nav-u: 1rem;
   /* Side menu (left rail): slim icon strip that slides open over the page. */
-  --tv-rail-w: 3.6rem;       /* closed: just the icon column */
-  --tv-rail-open-w: 15rem;   /* open: icons + labels */
+  --tv-rail-w: calc(3.6 * var(--nav-u));     /* closed: just the icon column */
+  --tv-rail-open-w: calc(15 * var(--nav-u)); /* open: icons + labels */
   /* Space above page content (the menu is no longer a top bar). Kept under its old
      name: other heights are calculated from it. */
   --tv-navbar-h: var(--tv-safe);
@@ -22,6 +27,10 @@
   /* No TV-overscan margin at the top (user choice: the menu sits at the very top).
      Phones still clear the status bar (edge-to-edge safe area). */
   --tv-top-offset: env(safe-area-inset-top, 0px);
+}
+/* Old webOS (no min()) keeps 1rem. */
+@supports (width: min(1px, 2px)) {
+  :root { --nav-u: min(1rem, 2.3vh); }
 }
 
 /* Hide mouse cursor on TV — navigated by remote only */
@@ -88,11 +97,11 @@ input:focus,
   z-index: 100;
   width: var(--tv-rail-w);
   box-sizing: border-box;
-  padding: calc(var(--tv-top-offset) + 1.3rem) 0.45rem 1.3rem;
+  padding: calc(var(--tv-top-offset) + calc(1.3 * var(--nav-u))) calc(0.45 * var(--nav-u)) calc(1.3 * var(--nav-u));
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 0.4rem;
+  gap: calc(0.4 * var(--nav-u));
   overflow: hidden;
   background: linear-gradient(to right, rgba(10,10,10,0.88) 0%, rgba(10,10,10,0.6) 65%, rgba(10,10,10,0) 100%);
   transition: width 0.32s cubic-bezier(0.22, 1, 0.36, 1), background 0.32s ease;
@@ -119,7 +128,7 @@ input:focus,
 .tv-navbar:hover::after { opacity: 1; }
 
 /* Logo: just the symbol while closed; the "RUSH FLIX" lettering fades in when open. */
-.tv-navbar-logo { padding: 0 0 0 0.5rem; margin-bottom: 0.5rem; flex-shrink: 0; }
+.tv-navbar-logo { padding: 0 0 0 calc(0.5 * var(--nav-u)); margin-bottom: calc(0.5 * var(--nav-u)); flex-shrink: 0; }
 .tv-navbar-logo img + img { opacity: 0; transition: opacity 0.25s ease; }
 .tv-navbar:focus-within .tv-navbar-logo img + img,
 .tv-navbar:hover .tv-navbar-logo img + img { opacity: 1; }
@@ -127,21 +136,21 @@ input:focus,
 .tv-navbar-items {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
+  gap: calc(0.35 * var(--nav-u));
   margin: auto 0;          /* vertically centred between logo and profile */
 }
 
 .tv-navbar-btn {
   display: flex;
   align-items: center;
-  gap: 1.1rem;
+  gap: calc(1.1 * var(--nav-u));
   width: 100%;
-  padding: 0.7rem 0.75rem;   /* icon centred in the closed strip */
+  padding: calc(0.7 * var(--nav-u)) calc(0.75 * var(--nav-u));   /* icon centred in the closed strip */
   border-radius: 12px;
   background: transparent;
   border: none;
   color: var(--text2);
-  font-size: 0.89rem;
+  font-size: calc(0.89 * var(--nav-u));
   font-family: var(--font-body);
   font-weight: 500;
   white-space: nowrap;
@@ -154,8 +163,8 @@ input:focus,
 .tv-navbar .tv-focusable:focus { box-shadow: none; transform: none; }
 
 .tv-navbar-icon { display: flex; flex-shrink: 0; }
-.tv-navbar-icon svg { width: 1.22rem; height: 1.22rem; }
-.tv-navbar-label { font-size: 0.92rem; opacity: 0; transition: opacity 0.2s ease; }
+.tv-navbar-icon svg { width: calc(1.22 * var(--nav-u)); height: calc(1.22 * var(--nav-u)); }
+.tv-navbar-label { font-size: calc(0.92 * var(--nav-u)); opacity: 0; transition: opacity 0.2s ease; }
 .tv-navbar:focus-within .tv-navbar-label,
 .tv-navbar:hover .tv-navbar-label { opacity: 1; transition-delay: 0.06s; }
 
@@ -163,9 +172,9 @@ input:focus,
 .tv-navbar-profile {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: calc(0.75 * var(--nav-u));
   width: 100%;
-  padding: 0.35rem;
+  padding: calc(0.35 * var(--nav-u));
   border-radius: 999px;
   background: transparent;
   border: none;
@@ -184,14 +193,14 @@ input:focus,
 
 .tv-navbar-avatar {
   display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-  width: 2.1rem; height: 2.1rem; border-radius: 50%;
-  font-size: 1.15rem; line-height: 1;
+  width: calc(2.1 * var(--nav-u)); height: calc(2.1 * var(--nav-u)); border-radius: 50%;
+  font-size: calc(1.15 * var(--nav-u)); line-height: 1;
   background: radial-gradient(circle at 30% 25%, var(--surface3), var(--surface));
   box-shadow: 0 0 0 1.5px rgba(229,9,20,0.45);
   transition: box-shadow 0.15s;
 }
 .tv-navbar-profile:focus .tv-navbar-avatar { box-shadow: 0 0 0 2px var(--red), 0 0 12px rgba(229,9,20,0.35); }
-.tv-navbar-pname { font-size: 0.83rem; font-weight: 500; color: inherit; }
+.tv-navbar-pname { font-size: calc(0.83 * var(--nav-u)); font-weight: 500; color: inherit; }
 
 /* ── Profile selection screen ───────────────────────────────── */
 .profile-page {
