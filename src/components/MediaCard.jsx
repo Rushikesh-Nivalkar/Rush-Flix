@@ -43,7 +43,7 @@ const MediaCard = memo(function MediaCard({
   const leaveTimer = useRef(null);
   const warmTimer = useRef(null);
   const cardRef = useRef(null);
-  const canExpand = expandOnFocus && !restricted && !item.isCustom && !item.isArchive;
+  const canExpand = expandOnFocus && !restricted;
 
   useEffect(() => () => {
     clearTimeout(expandTimer.current); clearTimeout(leaveTimer.current); clearTimeout(warmTimer.current);

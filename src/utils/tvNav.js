@@ -119,6 +119,9 @@ function applyRowBleed() {
   if (!main) return;
   const edge = main.getBoundingClientRect().right;
   main.querySelectorAll(BLEED_ROWS).forEach((row) => {
+    // Not inside Settings: its panel is a scroll box of its own, so a bled row
+    // (Settings → Sources tabs) made the whole panel scroll sideways.
+    if (row.closest(".tv-settings-panel")) return;
     const old = Number(row.dataset.bleed || 0);
     if (row.dataset.bleedPad == null) {
       row.dataset.bleedPad = parseFloat(getComputedStyle(row).paddingRight) || 0;

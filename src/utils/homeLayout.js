@@ -7,22 +7,18 @@ export const HOME_ROWS = [
   { id: "continue",      label: "Continue Watching" },
   { id: "watchlist",     label: "My Watchlist" },
   { id: "recentlyAdded", label: "Recently Added" },
-  { id: "sharedLibrary", label: "Shared Library" },
-  { id: "personalMedia", label: "Personal Media" },
-  { id: "publicDomain",  label: "Free to Watch" },
-  { id: "friendsMedia",  label: "Friends' Picks" },
   { id: "similar",       label: "You Would Love This" },
   { id: "trending",      label: "Trending" },
   { id: "topRated",      label: "Top Rated" },
   { id: "genreMovies",      label: "Movies" },
   { id: "genreSeries",      label: "Series" },
-  { id: "jsonCatalogue",    label: "My Catalogue" },
 ];
 
 const DEFAULT_ROW_ORDER = HOME_ROWS.map((r) => r.id);
-const DEFAULT_ROW_VISIBLE = Object.fromEntries(
-  HOME_ROWS.map((r) => [r.id, r.id !== "publicDomain"]),
-);
+// (The Sources rows — Shared Library, Free to Watch, Personal Media, Friends'
+// Picks, My Catalogue — were removed; saved layouts that still list them are
+// filtered by loadHomeLayout's knownIds.)
+const DEFAULT_ROW_VISIBLE = Object.fromEntries(HOME_ROWS.map((r) => [r.id, true]));
 
 // v2.11.2: "Trending Movies" + "Trending Series" became one "Trending" row
 // (Movies / Series switch). A saved layout keeps its place (where the first of

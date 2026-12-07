@@ -1,9 +1,9 @@
-import { HomeIcon, SearchIcon, HistoryIcon, SettingsIcon, SourceIcon, LiveIcon, PlatformsIcon } from "./Icons";
+import { HomeIcon, SearchIcon, HistoryIcon, SettingsIcon, LiveIcon, PlatformsIcon } from "./Icons";
 import RushFlixLogo from "./RushFlixLogo";
 
 // Side menu (left rail): icons only while closed; labels show when it opens
 // (remote focus inside it, or mouse hover) — see .tv-navbar in tv.css.
-export default function TVNavBar({ page, onNavigate, onSearch, activeProfile, liveCountry, liveCategory, liveLanguage }) {
+export default function TVNavBar({ page, onNavigate, onSearch, activeProfile, liveCountry }) {
 
   const items = [
     { id: "home",     label: "Home",    icon: <HomeIcon /> },
@@ -20,9 +20,6 @@ export default function TVNavBar({ page, onNavigate, onSearch, activeProfile, li
         style={{ width: "1.5rem", height: "auto", borderRadius: 2, display: "block" }}
       />,
     }] : []),
-    ...(liveCategory ? [{ id: "live-category", label: liveCategory, icon: <LiveIcon /> }] : []),
-    ...(liveLanguage ? [{ id: "live-language", label: liveLanguage, icon: <LiveIcon /> }] : []),
-    { id: "sources",  label: "Sources", icon: <SourceIcon /> },
     { id: "settings", label: "Settings", icon: <SettingsIcon /> },
   ];
 

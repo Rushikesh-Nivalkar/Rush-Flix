@@ -5,12 +5,11 @@ import TrailerModal from "../components/TrailerModal";
 import GenrePicker from "../components/GenrePicker";
 import ShowMoreTile from "../components/ShowMoreTile";
 import TypeTabs from "../components/TypeTabs";
-import { PlayIcon, StarIcon, FilmIcon } from "../components/Icons";
+import { PlayIcon, StarIcon } from "../components/Icons";
 import { imgUrl, tmdbFetch } from "../utils/api";
 import { useRatings, getRatingForItem } from "../utils/useRatings";
 import { isRestricted } from "../utils/ageRating";
 import { loadHomeLayout } from "../utils/homeLayout";
-import { fetchPublicDomainMovies } from "../utils/archiveOrg";
 import { homeGenreMemory, discoverPath, TABBED_FEEDS } from "../utils/genreBrowse";
 import { isReleased, onlyReleased } from "../utils/release";
 import { focusAndShow } from "../utils/tvNav";
@@ -35,10 +34,6 @@ export default function HomePage({
   history,
   apiKey,
   savedList = [],
-  sharedLibrary = [],
-  personalMedia = [],
-  friendsMedia = [],
-  jsonCatalogueItems = [],
   onShowMore,
   onOpenLibrary,
 }) {
@@ -48,7 +43,6 @@ export default function HomePage({
 
   const [similarItems, setSimilarItems] = useState([]);
   const [topRatedItems, setTopRatedItems] = useState([]);
-  const [publicDomainItems, setPublicDomainItems] = useState([]);
   const [movieGenres, setMovieGenres] = useState([]);
   const [tvGenres, setTvGenres] = useState([]);
   // Remembered for the session so Back from a title or the genre grid keeps the pick.
@@ -116,8 +110,7 @@ export default function HomePage({
     ...similarItems,
     ...topRatedItems,
     ...savedList,
-    ...(sharedLibrary || []),
-  ], [inProgress, trending, trendingTV, similarItems, topRatedItems, savedList, sharedLibrary]);
+  ], [inProgress, trending, trendingTV, similarItems, topRatedItems, savedList]);
 
   const { ratingsMap, ageLimitSetting } = useRatings(allItems);
   const getRating = useCallback((item) => getRatingForItem(item, ratingsMap), [ratingsMap]);
@@ -220,12 +213,6 @@ export default function HomePage({
     return () => ctrl.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiKey, offline]);
-
-  // ── Fetch: public domain (archive.org) ───────────────────────────────────
-  useEffect(() => {
-    if (offline) return;
-    fetchPublicDomainMovies().then(setPublicDomainItems).catch(() => {});
-  }, [offline]);
 
   // ── Fetch: TMDB genre lists (movie + TV) ──────────────────────────────────
   useEffect(() => {
@@ -374,40 +361,6 @@ export default function HomePage({
     );
   };
 
-  const renderCardRow = (key, title, items, opts = {}) => {
-    if (!items || items.length === 0) return null;
-    return (
-      <div key={key} className="section">
-        <div className="section-title">
-          {opts.badge && <span className="row-badge">{opts.badge}</span>}
-          {title}
-        </div>
-        <div className="cards-row">
-          {items.map((item) => {
-            const type = item.media_type === "tv" ? "tv" : "movie";
-            const rk = `${type}_${item.id}`;
-            const rd = enrichedRatingsMap[rk] || {};
-            return (
-              <MediaCard {...expandProps}
-                key={`${item.media_type}_${item.id}`}
-                item={item}
-                onClick={() => onSelect(item)}
-                progress={0}
-                watched={watched}
-                onMarkWatched={onMarkWatched}
-                onMarkUnwatched={onMarkUnwatched}
-                ageRating={rd.cert}
-                restricted={rd.restricted}
-              />
-            );
-          })}
-          {opts.more && renderShowMore(key, opts.more, opts.moreSub || "See the full list")}
-        </div>
-      </div>
-    );
-  };
-
-
   // Recently Added / Trending / Top Rated: one row, "[ Movies | Series ]" in the
   // title; Show More opens the full list of the picked type.
   // lists = { movie, tv } (default: this row's deduped lists); more(type) = the
@@ -452,26 +405,6 @@ export default function HomePage({
       </div>
     );
   };
-
-  // Custom-content card (no TMDB poster — personal media / archive)
-  const renderCustomCard = (item) => (
-    <button
-      key={item.id}
-      className="custom-card tv-focusable"
-      tabIndex={0}
-      onClick={() => onSelect(item)}
-    >
-      <div className="custom-card-thumb">
-        {item.poster_path
-          ? <img src={imgUrl(item.poster_path, "w342")} alt={item.title} />
-          : <div className="custom-card-placeholder"><FilmIcon /></div>}
-      </div>
-      <div className="custom-card-info">
-        <div className="custom-card-title">{item.title || item.name}</div>
-        {item.release_date && <div className="custom-card-year">{item.release_date.slice(0, 4)}</div>}
-      </div>
-    </button>
-  );
 
   return (
     <div className="fade-in">
@@ -611,51 +544,6 @@ export default function HomePage({
 
         // Recently Added
         if (id === "recentlyAdded") return renderTabbedRow("recentlyAdded", "Recently Added");
-
-        // Shared Library (cross-profile)
-        if (id === "sharedLibrary") {
-          return renderCardRow("sharedLibrary", "Shared Library", sharedLibrary, { badge: "📚" });
-        }
-
-        // Personal Media (user-added custom content)
-        if (id === "personalMedia") {
-          if (!personalMedia || personalMedia.length === 0) return null;
-          return (
-            <div key="personalMedia" className="section">
-              <div className="section-title">
-                <span className="row-badge">🎞</span> Personal Media
-              </div>
-              <div className="cards-row">
-                {personalMedia.map((item) => renderCustomCard(item))}
-              </div>
-            </div>
-          );
-        }
-
-        // Public Domain (archive.org)
-        if (id === "publicDomain") {
-          if (publicDomainItems.length === 0) return null;
-          return (
-            <div key="publicDomain" className="section">
-              <div className="section-title">
-                <span className="row-badge">🆓</span> Free to Watch
-              </div>
-              <div className="cards-row">
-                {publicDomainItems.map((item) => renderCustomCard(item))}
-              </div>
-            </div>
-          );
-        }
-
-        // Friends' Picks
-        if (id === "friendsMedia") {
-          return renderCardRow("friendsMedia", "Friends' Picks", friendsMedia, { badge: "👥" });
-        }
-
-        // JSON Catalogue
-        if (id === "jsonCatalogue") {
-          return renderCardRow("jsonCatalogue", "My Catalogue", jsonCatalogueItems, { badge: "📂" });
-        }
 
         // You Would Love This (Movies / Series switch, no Show More)
         if (id === "similar") return renderTabbedRow("similar", "You Would Love This");

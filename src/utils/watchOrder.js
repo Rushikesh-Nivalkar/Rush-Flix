@@ -9,7 +9,9 @@
 // search for everything in each group, then those items' ids and dates.
 
 const API = "https://www.wikidata.org/w/api.php?format=json&origin=*&";
-const CACHE_KEY = "rushflix_watchOrderCache"; // "Cache" in the name: left out of backups
+// v2: lists built before sequel / "based on" links were followed (Seven Havens
+// missing) are ignored. "Cache" in the name: left out of backups.
+const CACHE_KEY = "rushflix_watchOrderCache_v2";
 const TTL = 7 * 24 * 3600 * 1000;
 const MAX = 25;
 
@@ -54,19 +56,48 @@ async function wd(query) {
   return r.json();
 }
 
+const isQ = (q) => /^Q\d+$/.test(q || "");
+const groupsOf = (claims) => [
+  ...claimValues(claims, "P179").map((v) => [v.id, "series"]),
+  ...claimValues(claims, "P8345").map((v) => [v.id, "franchise"]),
+].filter(([g]) => isQ(g));
+// Sequel / prequel / adaptation links (follows, followed by, based on).
+const LINKS = ["P155", "P156", "P144"];
+const linksOf = (claims) => LINKS.flatMap((p) => claimValues(claims, p).map((v) => v.id)).filter(isQ);
+const search = async (expr) => ((await wd(`action=query&list=search&srnamespace=0&srlimit=100&srsearch=${encodeURIComponent(expr)}`))
+  .query?.search || []).map((x) => x.title).filter(isQ);
+
 // All groups the item is in, with their members (TMDB ids + dates).
+// Wikidata is incomplete, so two extra steps:
+//  - a title in no series / franchise borrows the group of what it follows, is
+//    followed by or is based on (Avatar: Seven Havens follows The Legend of Korra);
+//  - titles that follow / are based on a member join the group even without the
+//    franchise link (so Seven Havens also shows on the Aang and Korra pages).
 async function wikidataRows(qid) {
   const self = (await wd(`action=wbgetentities&ids=${qid}&props=claims`)).entities?.[qid];
-  const groups = [
-    ...claimValues(self?.claims, "P179").map((v) => [v.id, "series"]),
-    ...claimValues(self?.claims, "P8345").map((v) => [v.id, "franchise"]),
-  ].filter(([g]) => /^Q\d+$/.test(g || "")).slice(0, 4);
+  let groups = groupsOf(self?.claims);
+  if (!groups.length) {
+    const rel = linksOf(self?.claims).slice(0, 5);
+    if (rel.length) {
+      const ents = (await wd(`action=wbgetentities&props=claims&ids=${rel.join("|")}`)).entities || {};
+      groups = Object.values(ents).flatMap((e) => groupsOf(e.claims));
+    }
+  }
+  groups = groups.filter(([g], i, a) => a.findIndex(([h]) => h === g) === i).slice(0, 4);
   const rows = [];
   for (const [g, kind] of groups) {
-    const s = await wd(`action=query&list=search&srnamespace=0&srlimit=100&srsearch=${encodeURIComponent(`haswbstatement:P179=${g}|P8345=${g}`)}`);
-    const ids = (s.query?.search || []).map((x) => x.title).filter((t) => /^Q\d+$/.test(t));
-    for (let i = 0; i < ids.length; i += 50) {
-      const ents = (await wd(`action=wbgetentities&props=claims&ids=${ids.slice(i, i + 50).join("|")}`)).entities || {};
+    const ids = new Set([qid, ...await search(`haswbstatement:P179=${g}|P8345=${g}`)]);
+    if (ids.size <= 40) {
+      const members = [...ids];
+      for (let i = 0; i < members.length; i += 20) {
+        const chunk = members.slice(i, i + 20);
+        const expr = "haswbstatement:" + chunk.flatMap((m) => [`P155=${m}`, `P144=${m}`]).join("|");
+        (await search(expr)).forEach((x) => ids.add(x));
+      }
+    }
+    const all = [...ids];
+    for (let i = 0; i < all.length; i += 50) {
+      const ents = (await wd(`action=wbgetentities&props=claims&ids=${all.slice(i, i + 50).join("|")}`)).entities || {};
       for (const ent of Object.values(ents)) {
         const mv = claimValues(ent.claims, "P4947")[0];
         const tv = claimValues(ent.claims, "P4983")[0];

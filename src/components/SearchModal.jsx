@@ -14,23 +14,13 @@ function saveHistory(history) {
   getCurrentPStore().set(HISTORY_KEY, history);
 }
 
-export default function SearchModal({ apiKey, onSelect, onClose, offline, personalMedia = [], friendsMedia = [] }) {
+export default function SearchModal({ apiKey, onSelect, onClose, offline }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
   const [history, setHistory] = useState(loadHistory);
   const inputRef = useRef();
   const boxRef = useRef();
-
-  const localResults = useCallback((q) => {
-    if (q.length < 2) return [];
-    const lower = q.toLowerCase();
-    const all = [
-      ...personalMedia.map((i) => ({ ...i, _source: "personal" })),
-      ...friendsMedia.map((i) => ({ ...i, _source: "friends" })),
-    ];
-    return all.filter((i) => (i.title || i.name || "").toLowerCase().includes(lower)).slice(0, 6);
-  }, [personalMedia, friendsMedia]);
 
   // Focus input on open
   useEffect(() => {
@@ -201,33 +191,8 @@ export default function SearchModal({ apiKey, onSelect, onClose, offline, person
             <div className="loader"><div className="spinner" /></div>
           )}
 
-          {!loading && query && results.length === 0 && localResults(query).length === 0 && (
+          {!loading && query && results.length === 0 && (
             <div className="search-empty">No results for "{query}"</div>
-          )}
-
-          {query.length >= 2 && localResults(query).length > 0 && (
-            <div className="search-local-section">
-              <div className="search-local-label">Your Media</div>
-              {localResults(query).map((r) => (
-                <div
-                  key={r.id}
-                  className="search-result"
-                  tabIndex={0}
-                  data-focusable
-                  onClick={() => handleSelect(r)}
-                  onKeyDown={(e) => e.key === "Enter" && handleSelect(r)}
-                >
-                  <div className="search-result-thumb-placeholder" />
-                  <div className="search-result-info">
-                    <div className="search-result-title">{r.title || r.name}</div>
-                    <div className="search-result-meta">{r.year || ""}</div>
-                  </div>
-                  <span className="search-result-type" style={{ background: "rgba(120,80,220,0.18)", color: "#a78bfa" }}>
-                    {r._source === "friends" ? "Friend" : "Personal"}
-                  </span>
-                </div>
-              ))}
-            </div>
           )}
 
           {!loading && results.map((r) => (

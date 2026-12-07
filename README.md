@@ -160,7 +160,6 @@ LG only lets you install your own apps through its **Developer Mode**, and you n
 - **Live TV** from free [iptv-org](https://github.com/iptv-org/iptv) channels: search, filter by country, category or language, hide adult channels, and see the region when a channel is geo-blocked.
 - **Parental limit:** hide titles above an age rating.
 - **Your Home page:** reorder or hide the Home rows (Settings → Interface).
-- **Your own videos:** add direct MP4/HLS links, shared libraries and Archive.org content.
 - **Feedback** straight from the app (Settings → Feedback).
 
 ## What it can't do

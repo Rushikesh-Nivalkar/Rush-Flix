@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { storage, STORAGE_KEYS } from "../utils/storage";
 import {
   getSourceUrl, checkSourceRedirect, saveSourceRedirect,
   getServerUrls, serverForUrl, rememberGoodServer,
@@ -8,8 +7,10 @@ import { keepAwake } from "../utils/platform";
 
 const UP_NEXT_DELAY = 10;
 
+// "none": nothing to play (no URL). The old "type a link" screen, saved Video
+// URLs and all Sources content (Personal Media, catalogues) were removed.
 function detectMode(u) {
-  if (!u) return "input";
+  if (!u) return "none";
   if (/\.(mp4|mkv|webm|m3u8|ts|mov|avi)(\?|$)/i.test(u)) return "video";
   return "iframe";
 }
@@ -39,15 +40,8 @@ export default function TVPlayer({
   offline = false,
   skipGate = false,
 }) {
-  const [url, setUrl] = useState(() => {
-    const initUrl = prefilledUrl || (storage.get(STORAGE_KEYS.CUSTOM_SOURCES) || {})[progressKey] || "";
-    return initUrl;
-  });
-  const [urlInput, setUrlInput] = useState("");
-  const [mode, setMode] = useState(() => {
-    const initUrl = prefilledUrl || (storage.get(STORAGE_KEYS.CUSTOM_SOURCES) || {})[progressKey] || "";
-    return detectMode(initUrl);
-  });
+  const [url, setUrl] = useState(prefilledUrl || "");
+  const [mode] = useState(() => detectMode(prefilledUrl));
   const [buffering, setBuffering] = useState(false);
   const [videoError, setVideoError] = useState(false);
   const [showEpList, setShowEpList] = useState(false);
@@ -69,19 +63,12 @@ export default function TVPlayer({
   const iframeRef = useRef(null);
   const progressInterval = useRef(null);
   const countdownInterval = useRef(null);
-  const inputRef = useRef(null);
   const positionRestored = useRef(false);
 
   const hasNextEp = currentEpIndex >= 0 && currentEpIndex < episodeList.length - 1;
   const nextEp = hasNextEp ? episodeList[currentEpIndex + 1] : null;
   const hasNextEpRef = useRef(false);
   const startUpNextRef = useRef(null);
-
-  // Auto-focus URL input
-  useEffect(() => {
-    const t = setTimeout(() => inputRef.current?.focus(), 100);
-    return () => clearTimeout(t);
-  }, []);
 
   // Cleanup intervals on unmount
   useEffect(() => {
@@ -316,18 +303,6 @@ export default function TVPlayer({
     if (hasNextEp) startUpNext();
   }
 
-  function handlePlay() {
-    const target = urlInput.trim() || url;
-    if (!target) return;
-    console.log(`[RF] play: "${target}" → mode=${detectMode(target)}`);
-    const sources = storage.get(STORAGE_KEYS.CUSTOM_SOURCES) || {};
-    sources[progressKey] = target;
-    storage.set(STORAGE_KEYS.CUSTOM_SOURCES, sources);
-    setUrl(target);
-    setMode(detectMode(target));
-    setVideoError(false);
-    positionRestored.current = false;
-  }
 
   // ── Up Next overlay ────────────────────────────────────────────────────────
   const UpNextOverlay = upNextCountdown !== null && nextEp ? (
@@ -413,39 +388,14 @@ export default function TVPlayer({
         </div>
       )}
 
-      {/* ── URL input screen ─────────────────────────────────────────────── */}
-      {mode === "input" && (
+      {/* ── Nothing to play (no player URL — shouldn't happen for movies / series) ── */}
+      {mode === "none" && (
         <div className="tv-player-input-screen">
           <div className="tv-player-title">{title}</div>
-          {season != null && (
-            <div className="tv-player-episode">Season {season} · Episode {episode}</div>
-          )}
-          <div className="tv-player-hint">
-            Enter a direct video URL (MP4, HLS) or embed URL to play
-          </div>
-          <div className="tv-player-url-row">
-            <input
-              ref={inputRef}
-              className="tv-input tv-player-url-input"
-              type="url"
-              placeholder="https://example.com/video.mp4"
-              value={urlInput}
-              onChange={(e) => setUrlInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handlePlay();
-                if (e.key === "Escape") onClose();
-              }}
-            />
-            <button className="tv-btn tv-btn-primary tv-focusable" tabIndex={0} onClick={handlePlay}>
-              Play
-            </button>
-          </div>
-          <button className="tv-btn tv-btn-ghost tv-focusable mt-lg" tabIndex={0} onClick={onClose}>
-            Cancel
+          <div className="tv-player-hint">This title can't be played right now.</div>
+          <button className="tv-btn tv-btn-ghost tv-focusable mt-lg" tabIndex={0} autoFocus onClick={onClose}>
+            Close
           </button>
-          <div className="tv-player-tip">
-            Tip: Add video sources in Sources to skip this step.
-          </div>
         </div>
       )}
 
@@ -494,9 +444,6 @@ export default function TVPlayer({
                   }}
                 >
                   Retry
-                </button>
-                <button className="tv-btn tv-btn-ghost tv-focusable" tabIndex={0} onClick={() => { setMode("input"); setVideoError(false); }}>
-                  Change URL
                 </button>
                 <button className="tv-btn tv-btn-ghost tv-focusable" tabIndex={0} onClick={onClose}>
                   Close

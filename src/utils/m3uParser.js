@@ -38,6 +38,118 @@ export function parseM3U(text) {
   return channels;
 }
 
+// ── Genres ────────────────────────────────────────────────────────────────────
+// iptv-org puts all of a channel's genres in one group-title, joined with ";"
+// ("Animation;Kids;Music"). Each one is its own genre: the channel is listed
+// under all of them — never under a combined "Animation;Kids;Music" entry.
+const OTHER = "Other";
+export function channelGenres(group) {
+  const out = [];
+  for (const raw of String(group || "").split(";")) {
+    const g = raw.trim();
+    if (!g) continue;
+    const name = /^(uncategorized|undefined|other|none)$/i.test(g) ? OTHER : g.charAt(0).toUpperCase() + g.slice(1).toLowerCase();
+    if (!out.includes(name)) out.push(name);
+  }
+  return out.length ? out : [OTHER];
+}
+
+// Most-watched kinds first, niche ones later, then anything unknown A–Z, "Other" last.
+export const GENRE_ORDER = [
+  "News", "Entertainment", "Movies", "Series", "Sports", "Kids", "Animation", "Music",
+  "Documentary", "Comedy", "Family", "Lifestyle", "Cooking", "Travel", "Outdoor", "Science",
+  "Education", "Business", "Culture", "Classic", "Religious", "Weather", "Auto", "Shop",
+  "Legislative", "Relax", "General",
+];
+export function orderGenres(genres) {
+  const rank = (g) => (g === OTHER ? 2000 : GENRE_ORDER.includes(g) ? GENRE_ORDER.indexOf(g) : 1000);
+  return [...new Set(genres)].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+
+// ── Languages (country page language picker) ──────────────────────────────────
+// The playlists carry no language. iptv-org's feeds.json does, per channel feed
+// ("AajTak.in@SD" → ["hin"]). It's ~8 MB, so it's downloaded once per app run
+// and only the languages of the chosen country's channels are kept, for a week.
+const FEEDS_API = "https://iptv-org.github.io/api/feeds.json";
+const LANG_TTL = 7 * 24 * 60 * 60 * 1000;
+const langCacheKey = (cc) => `rushflix_liveLangCache_${String(cc).toLowerCase()}`; // "Cache": not in backups
+let _feedsPromise = null;
+function fetchFeeds() {
+  if (!_feedsPromise) {
+    _feedsPromise = fetch(FEEDS_API)
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .catch((e) => { _feedsPromise = null; throw e; });
+  }
+  return _feedsPromise;
+}
+
+// Resolves to { [tvgId]: ["hin", "eng"] } for the given channels.
+export async function channelLanguages(countryCode, channels) {
+  try {
+    const hit = JSON.parse(localStorage.getItem(langCacheKey(countryCode)) || "null");
+    if (hit && Date.now() - hit.at < LANG_TTL && hit.map) return hit.map;
+  } catch { /* no cache */ }
+  const feeds = await fetchFeeds();
+  const byFeed = new Map(), byChannel = new Map();
+  for (const f of feeds) {
+    const langs = (f.languages || []).filter((l) => l && l !== "und");
+    byFeed.set(`${f.channel}@${f.id}`, langs);
+    if (f.is_main || !byChannel.has(f.channel)) byChannel.set(f.channel, langs);
+  }
+  const map = {};
+  for (const c of channels) {
+    if (!c.tvgId) continue;
+    const langs = byFeed.get(c.tvgId) || byChannel.get(c.tvgId.split("@")[0]);
+    if (langs?.length) map[c.tvgId] = langs;
+  }
+  try { localStorage.setItem(langCacheKey(countryCode), JSON.stringify({ at: Date.now(), map })); } catch { /* full */ }
+  return map;
+}
+
+const LANG_NAMES = { hin: "Hindi", eng: "English", tam: "Tamil", tel: "Telugu", mal: "Malayalam", kan: "Kannada",
+  ben: "Bengali", mar: "Marathi", guj: "Gujarati", pan: "Punjabi", urd: "Urdu", ori: "Odia", ory: "Odia",
+  asm: "Assamese", bho: "Bhojpuri", kok: "Konkani", gom: "Konkani", nep: "Nepali", spa: "Spanish", fra: "French",
+  deu: "German", ita: "Italian", por: "Portuguese", ara: "Arabic", zho: "Chinese", jpn: "Japanese", kor: "Korean",
+  rus: "Russian", tur: "Turkish" };
+// Readable language name, or null when it's not a real language name we can show.
+export function languageLabel(code) {
+  if (LANG_NAMES[code]) return LANG_NAMES[code];
+  try {
+    const n = new Intl.DisplayNames(["en"], { type: "language" }).of(code);
+    if (n && n.toLowerCase() !== code && n !== "root") return n;
+  } catch { /* old webOS: no Intl.DisplayNames */ }
+  return null;
+}
+
+// Channel → its language names (["Hindi", "English"]); [] when unknown.
+export function channelLanguageNames(channel, langMap) {
+  const out = [];
+  for (const code of langMap?.[channel.tvgId] || []) {
+    const n = languageLabel(code);
+    if (n && !out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
+// Picker entries: languages with at least `min` channels, most channels first;
+// everything else (rare or unknown) is "Other". [] when there's nothing to choose.
+export const LANG_OTHER = "Other";
+export function languageOptions(channels, langMap, min = 3) {
+  const count = new Map();
+  for (const c of channels) for (const n of channelLanguageNames(c, langMap)) count.set(n, (count.get(n) || 0) + 1);
+  const main = [...count.entries()].filter(([, n]) => n >= min).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([l]) => l);
+  const hasOther = channels.some((c) => !channelLanguageNames(c, langMap).some((n) => main.includes(n)));
+  const opts = hasOther ? [...main, LANG_OTHER] : main;
+  return opts.length >= 2 ? opts : [];
+}
+
+export function channelInLanguage(channel, langMap, lang, options) {
+  if (!lang) return true;
+  const names = channelLanguageNames(channel, langMap);
+  if (lang === LANG_OTHER) return !names.some((n) => options.includes(n));
+  return names.includes(lang);
+}
+
 // ── Generic M3U fetcher (shared pattern) ─────────────────────────────────────
 function makeMFetcher(cache, times, promises, urlFn) {
   return async function fetchByKey(key) {

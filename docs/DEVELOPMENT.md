@@ -202,7 +202,6 @@ Rush-Flix/
 │   │   ├── LiveTVPage.jsx        # Live TV grid: search + filters
 │   │   ├── LibraryPage.jsx       # Continue Watching, Watchlist, History
 │   │   ├── SettingsPage.jsx      # Settings (5 tabs: General, Interface, Data, Live TV, Feedback)
-│   │   ├── SourcesPage.jsx       # Custom sources
 │   │   ├── ProfileSelectPage.jsx # Profiles
 │   │   └── PhoneSetupPage.jsx    # Page the phone opens after scanning the QR code
 │   ├── utils/
@@ -212,7 +211,7 @@ Rush-Flix/
 │   │   ├── tvNav.js              # D-pad navigation
 │   │   ├── storage.js            # localStorage helpers + STORAGE_KEYS
 │   │   ├── platform.js           # isWebOS / isCapacitorNative
-│   │   └── …                     # profiles, lanSync, homeLayout, dataTransfer (Settings → Data backups), trailerSources, relay
+│   │   └── …                     # profiles, homeLayout, dataTransfer (Settings → Data backups), trailerSources, relay
 │   └── App.jsx                   # Routing, profiles, back-button handling
 ├── android/app/src/main/java/com/rushflix/app/
 │   ├── MainActivity.java         # Overlay player, PLAYER_SCRIPT, remote keys, back button

@@ -713,130 +713,6 @@ function WatchlistExportSection() {
   );
 }
 
-function PersonalMediaExportSection() {
-  const [mergeMode, setMergeMode] = useState(true);
-  return (
-    <div style={{ marginBottom: 40 }}>
-      <div className="settings-section-title">Personal Media</div>
-      <div style={{ fontSize: 13, color: "var(--text3)", marginBottom: 16, lineHeight: 1.6 }}>
-        The titles you added yourself in Sources. Merge adds new items; replace overwrites the list.
-      </div>
-      <TransferControls
-        fileName="rushflix-personal-media"
-        exportLabel="Export Personal Media"
-        importLabel={DEVICE_KIND === "tv" ? "Restore" : "Import Personal Media"}
-        makeFile={() => ({
-          app: "rush-flix", kind: "personalMedia", version: 1, exportedAt: new Date().toISOString(),
-          personalMedia: storage.get(STORAGE_KEYS.PERSONAL_MEDIA) || [],
-        })}
-        applyFile={(file) => {
-          if (!Array.isArray(file?.personalMedia)) throw new Error("That file isn't a Rush Flix personal media file.");
-          const incoming = file.personalMedia;
-          if (mergeMode) {
-            const existing = storage.get(STORAGE_KEYS.PERSONAL_MEDIA) || [];
-            const ids = new Set(existing.map((i) => i.id));
-            storage.set(STORAGE_KEYS.PERSONAL_MEDIA, [...existing, ...incoming.filter((i) => !ids.has(i.id))]);
-          } else {
-            storage.set(STORAGE_KEYS.PERSONAL_MEDIA, incoming);
-          }
-          reloadSoon();
-          return `✓ ${mergeMode ? "Merged" : "Replaced with"} ${incoming.length} item(s) — reloading…`;
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 12 }}>
-          <Toggle value={mergeMode} onChange={setMergeMode} />
-          <span style={{ fontSize: 13, color: "var(--text3)" }}>
-            {mergeMode ? "Merge on import" : "Replace on import"}
-          </span>
-        </div>
-      </TransferControls>
-    </div>
-  );
-}
-
-// ── LAN Sync Section ──────────────────────────────────────────────────────────
-function LanSyncSection() {
-  const [enabled, setEnabled] = useState(() => localStorage.getItem("rushflix_lanSyncEnabled") === "true");
-  const [url, setUrl] = useState(() => localStorage.getItem("rushflix_lanSyncUrl") || "");
-  const [lastSync] = useState(() => {
-    const v = localStorage.getItem("rushflix_lanSyncLast");
-    return v ? Number(v) : null;
-  });
-  const [saved, setSavedState] = useState(false);
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState(null);
-
-  function handleSave() {
-    localStorage.setItem("rushflix_lanSyncEnabled", enabled ? "true" : "false");
-    localStorage.setItem("rushflix_lanSyncUrl", url.trim());
-    setSavedState(true);
-    setTimeout(() => setSavedState(false), 2000);
-  }
-
-  async function handleTest() {
-    if (!url.trim()) return;
-    setTesting(true); setTestResult(null);
-    try {
-      const res = await fetch(url.trim(), { cache: "no-store", signal: AbortSignal.timeout(8000) });
-      setTestResult(res.ok ? "ok" : `HTTP ${res.status}`);
-    } catch (e) {
-      setTestResult("unreachable");
-    }
-    setTesting(false);
-  }
-
-  return (
-    <div style={{ marginBottom: 40 }}>
-      <div className="settings-section-title">Local Network Sync</div>
-      <div style={{ fontSize: 13, color: "var(--text3)", marginBottom: 16, lineHeight: 1.6 }}>
-        Optionally sync watchlist, watch progress, and watched flags across devices on your home network via a shared JSON file hosted on your NAS or local server.
-        Each device still works fully without sync — this is purely additive.
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16 }}>
-        <Toggle value={enabled} onChange={setEnabled} />
-        <span style={{ fontSize: 14, color: enabled ? "var(--text)" : "var(--text3)" }}>
-          {enabled ? "Sync enabled" : "Sync disabled"}
-        </span>
-      </div>
-      {enabled && (
-        <>
-          <div style={{ fontSize: 12, color: "var(--text3)", marginBottom: 6 }}>
-            Sync endpoint URL — must accept GET (pull) and PUT (push) for a JSON file.
-            Example: <code>http://192.168.1.5:8080/rushflix-sync.json</code>
-          </div>
-          <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
-            <input
-              className="apikey-input"
-              style={{ flex: 1, maxWidth: 480 }}
-              type="url"
-              placeholder="http://192.168.1.x:port/sync.json"
-              value={url}
-              onChange={(e) => { setUrl(e.target.value); setTestResult(null); }}
-            />
-            <button className="btn btn-ghost" onClick={handleTest} disabled={testing || !url.trim()}>
-              {testing ? "Testing…" : "Test"}
-            </button>
-          </div>
-          {testResult && (
-            <p style={{ fontSize: 13, marginBottom: 8, color: testResult === "ok" ? "#48c774" : "var(--red)" }}>
-              {testResult === "ok" ? "✓ Reachable" : `✕ ${testResult}`}
-            </p>
-          )}
-          {lastSync && (
-            <p style={{ fontSize: 12, color: "var(--text3)", marginBottom: 8 }}>
-              Last synced: {new Date(lastSync).toLocaleString()}
-            </p>
-          )}
-        </>
-      )}
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <button className="btn btn-primary" onClick={handleSave}>Save</button>
-        {saved && <span style={{ fontSize: 13, color: "#48c774" }}>✓ Saved</span>}
-      </div>
-    </div>
-  );
-}
-
 // ── Section Group Header ──────────────────────────────────────────────────────
 function SectionGroupHeader({ title, subtitle }) {
   return (
@@ -927,7 +803,7 @@ function LiveTvSettingsSection() {
       {/* ── Country Filter ────────────────────────────────────────────────── */}
       <div className="settings-section-title">Country Filter</div>
       <div style={{ fontSize: 13, color: "var(--text3)", marginBottom: 16, lineHeight: 1.6 }}>
-        Adds a dedicated navbar tab showing only channels from that country. Category and language filters are available directly on the Live TV page.
+        Adds a menu item showing only channels from that country. Genres are picked on the Live TV page itself.
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 32 }}>
         <SettingsSelect value={selectedCountry} onChange={(v) => setSelectedCountry(v)} options={countryOptions} />
@@ -1298,8 +1174,6 @@ export default function SettingsPage({
           />
           <BackupRestoreSection />
           <WatchlistExportSection />
-          <PersonalMediaExportSection />
-          <LanSyncSection />
         </div>
 
         {/* ══════════════════════════════════════════════════════════════════ */}
@@ -1407,7 +1281,7 @@ export default function SettingsPage({
         <div style={{ display: activeTab !== "live-tv" ? "none" : undefined }}>
           <SectionGroupHeader
             title="Live TV"
-            subtitle="Country filter adds a dedicated navbar tab. Category &amp; language filters are on the Live TV page."
+            subtitle="Country filter and adult-channel filter"
           />
           <LiveTvSettingsSection />
         </div>

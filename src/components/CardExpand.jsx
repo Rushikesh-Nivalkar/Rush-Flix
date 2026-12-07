@@ -21,14 +21,14 @@ export default function CardExpand({ item, apiKey, onTrailer, leaving = false })
   const [logoReady, setLogoReady] = useState(false);
 
   useEffect(() => {
-    if (!apiKey || !item.id || item.isCustom || item.isArchive) { setExtra({}); return; }
+    if (!apiKey || !item.id) { setExtra({}); return; }
     let alive = true;
     loadCardExtras(type, item.id, (path) => tmdbFetch(path, apiKey))
       .then((d) => { if (alive) setExtra(d); })
       .catch(() => { if (alive) setExtra({}); });
     const t = setTimeout(() => { if (alive) setExtra((e) => e || {}); }, DETAILS_WAIT_MS);
     return () => { alive = false; clearTimeout(t); };
-  }, [apiKey, item.id, type, item.isCustom, item.isArchive]);
+  }, [apiKey, item.id, type]);
 
   const backdrop = item.backdrop_path || extra?.backdrop_path;
   const logo = pickLogo(extra?.images?.logos);

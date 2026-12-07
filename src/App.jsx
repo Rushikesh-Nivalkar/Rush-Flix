@@ -8,14 +8,11 @@ import SetupScreen from "./components/SetupScreen";
 import ProfileSelectPage from "./pages/ProfileSelectPage";
 import { storage, secureStorage, STORAGE_KEYS, profileStorage } from "./utils/storage";
 import { tmdbFetch, setApiErrorHandlers } from "./utils/api";
-import { fetchAllCatalogues } from "./utils/jsonCatalogue";
-import { getLanSyncConfig, pullSync, schedulePush } from "./utils/lanSync";
 import { useTVNavigation } from "./utils/tvNav";
 import { browseKeyFor } from "./utils/genreBrowse";
 import {
   setActiveProfileId, getActiveProfile,
 } from "./utils/profiles";
-import TVPlayer from "./components/TVPlayer";
 import { fetchLatestRelease, isNewerVersion, APP_VERSION } from "./utils/updateChecker";
 import { isWebOS } from "./utils/platform";
 
@@ -24,7 +21,6 @@ const MoviePage = lazy(() => import("./pages/MoviePage"));
 const TVPage = lazy(() => import("./pages/TVPage"));
 const LibraryPage = lazy(() => import("./pages/LibraryPage"));
 const SettingsPage = lazy(() => import("./pages/SettingsPage"));
-const SourcesPage = lazy(() => import("./pages/SourcesPage"));
 const LiveTVPage = lazy(() => import("./pages/LiveTVPage"));
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 const PlatformsPage = lazy(() => import("./pages/PlatformsPage"));
@@ -130,38 +126,18 @@ export default function App() {
     setSeriesNext(pStore.get(STORAGE_KEYS.SERIES_NEXT) || {});
   }, [pStore]);
 
-  // ── Multi-source content rows (global — shared across all profiles) ───────
-  const [sharedLibrary, setSharedLibraryState] = useState(
-    () => storage.get(STORAGE_KEYS.SHARED_LIBRARY) || [],
-  );
-  const [personalMedia, setPersonalMediaState] = useState(
-    () => storage.get(STORAGE_KEYS.PERSONAL_MEDIA) || [],
-  );
-  const [friendsMedia, setFriendsMediaState] = useState(
-    () => storage.get(STORAGE_KEYS.FRIENDS_MEDIA) || [],
-  );
-  const [jsonCatalogueItems, setJsonCatalogueItems] = useState([]);
-
-  // Load JSON catalogues on startup
+  // Sources (Personal Media, Friends' Picks, JSON Catalogues, Video URLs, Shared
+  // Library, Free to Watch) were removed: drop their leftover data once so it
+  // doesn't linger in storage or backups.
   useEffect(() => {
-    const urls = storage.get(STORAGE_KEYS.JSON_CATALOGUES) || [];
-    if (!urls.length) return;
-    fetchAllCatalogues(urls).then(setJsonCatalogueItems).catch(() => {});
+    try {
+      ["customSources", "sharedLibrary", "publicDomainCache", "personalMedia", "friendsMedia", "jsonCatalogues", "sourcesMeta",
+        "lanSyncUrl", "lanSyncEnabled", "lanSyncLast", // Local Network Sync removed too
+        "watchOrderCache"] // replaced by watchOrderCache_v2
+        .forEach((k) => localStorage.removeItem(`rushflix_${k}`));
+      Object.keys(localStorage).filter((k) => k.startsWith("rushflix_jsonCat_")).forEach((k) => localStorage.removeItem(k));
+    } catch { /* storage off */ }
   }, []);
-
-  const updateSharedLibrary = useCallback((items) => {
-    setSharedLibraryState(items);
-    storage.set(STORAGE_KEYS.SHARED_LIBRARY, items);
-  }, []);
-  const updatePersonalMedia = useCallback((items) => {
-    setPersonalMediaState(items);
-    storage.set(STORAGE_KEYS.PERSONAL_MEDIA, items);
-  }, []);
-  const updateFriendsMedia = useCallback((items) => {
-    setFriendsMediaState(items);
-    storage.set(STORAGE_KEYS.FRIENDS_MEDIA, items);
-  }, []);
-
   // ── Toast ─────────────────────────────────────────────────────────────────
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
@@ -411,8 +387,6 @@ export default function App() {
   );
 
   const handleSelectResult = useCallback((item) => {
-    // Custom / archive items skip the TMDB detail page and go straight to player
-    if (item.isCustom || item.isArchive) return navigate("player", item);
     navigate(item.media_type === "tv" ? "tv" : "movie", item);
   }, [navigate]);
 
@@ -536,29 +510,6 @@ export default function App() {
     if (!pStore) return;
     setWatched((prev) => { const next = { ...prev }; delete next[key]; pStore.set(STORAGE_KEYS.WATCHED, next); return next; });
   }, [pStore]);
-
-  // ── LAN sync ─────────────────────────────────────────────────────────────
-  // Failures are silent: the app works the same without sync.
-
-  // Pull on startup
-  useEffect(() => {
-    const cfg = getLanSyncConfig();
-    if (!cfg.enabled || !cfg.url || !pStore) return;
-    pullSync(cfg.url)
-      .then((data) => {
-        if (data.saved)    { setSaved(data.saved);    pStore.set("saved", data.saved); }
-        if (data.progress) { setProgress(data.progress); pStore.set(STORAGE_KEYS.WATCH_PROGRESS, data.progress); }
-        if (data.watched)  { setWatched(data.watched);  pStore.set(STORAGE_KEYS.WATCHED, data.watched); }
-      })
-      .catch(() => {});
-  }, [pStore]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Schedule push whenever synced state changes
-  useEffect(() => {
-    const cfg = getLanSyncConfig();
-    if (!cfg.enabled || !cfg.url) return;
-    schedulePush(cfg.url, saved, progress, watched);
-  }, [saved, progress, watched]);
 
   // ── Computed ──────────────────────────────────────────────────────────────
   const historyWithKeys = useMemo(() =>
@@ -684,10 +635,6 @@ export default function App() {
                 history={history}
                 apiKey={apiKey}
                 savedList={savedList}
-                sharedLibrary={sharedLibrary}
-                personalMedia={personalMedia}
-                friendsMedia={friendsMedia}
-                jsonCatalogueItems={jsonCatalogueItems}
                 onShowMore={(browse) => navigate("browse", browse)}
                 onOpenLibrary={() => navigate("history")}
               />
@@ -779,34 +726,11 @@ export default function App() {
                 initialSection={selected?.section}
               />
             )}
-            {page === "sources" && (
-              <SourcesPage
-                savedList={savedList}
-                sharedLibrary={sharedLibrary}
-                onUpdateSharedLibrary={updateSharedLibrary}
-                personalMedia={personalMedia}
-                onUpdatePersonalMedia={updatePersonalMedia}
-                friendsMedia={friendsMedia}
-                onUpdateFriendsMedia={updateFriendsMedia}
-                activeProfile={activeProfile}
-                onRefreshPublicDomain={fetchTrending}
-              />
-            )}
             {page === "live" && (
               <LiveTVPage offline={offline} />
             )}
             {page === "live-country" && (
               <LiveTVPage offline={offline} countryFilter={liveCountry} />
-            )}
-            {page === "player" && selected && (
-              <TVPlayer
-                title={selected.title || selected.name || ""}
-                progressKey={`custom_${selected.id}`}
-                initialProgress={progress[`custom_${selected.id}`] || 0}
-                onProgress={(pct) => saveProgress(`custom_${selected.id}`, pct)}
-                onClose={navigateBack}
-                prefilledUrl={selected.streamUrl || ""}
-              />
             )}
           </Suspense>
         </div>
@@ -817,8 +741,6 @@ export default function App() {
             onSelect={handleSelectResult}
             onClose={() => setShowSearch(false)}
             offline={offline}
-            personalMedia={personalMedia}
-            friendsMedia={friendsMedia}
           />
         )}
 
