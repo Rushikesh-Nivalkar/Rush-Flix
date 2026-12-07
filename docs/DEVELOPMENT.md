@@ -108,7 +108,9 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
   - Show More opens `BrowsePage` with `browse.provider`; its cache key gets `_p<id>` (`browseKeyFor`) and App keys the page with it.
   - Focus: picking a logo moves to the first title of the first list that has any (waits for the lists above it to load). Back from a title or Show More returns to that card / tile (`platformMemory.returnFocus`). Genres are shared across platforms for the session (`platformMemory`).
   - `GenrePicker` and `ShowMoreTile` are shared with Home. The picker's ‹ › arrows are `data-nav-skip` (mouse only); the remote uses the genre name + Left/Right.
-- **Trailers** (`TrailerModal`, v2.11.0): plain `<iframe>` portaled to `<body>` (the old Electron `<webview>` never loaded on Android/webOS/web). YouTube privacy player (`youtube-nocookie.com`, IFrame API events) first, then Invidious (`utils/trailerSources.js`); 8 s per source.
+- **Trailers** (`TrailerModal`, v2.11.0): plain `<iframe>` portaled to `<body>` (the old Electron `<webview>` never loaded on Android/webOS/web). YouTube privacy player only (`youtube-nocookie.com`, IFrame API events, `utils/trailerSources.js` → `trailerUrl`); error or no start within 8 s → "No trailer found". Invidious fallbacks removed (unreleased, after v2.11.3).
+- **Audio picker** (movie / series page, Android only; `components/AudioPicker.jsx`, `utils/audioLang.js`, `AudioProbe.java`): `RushFlixBridge.probeAudio(url, id)` loads the first server's player in a hidden, muted WebView behind the app, taps its Play, and `AUDIO_HOOK` (XHR / fetch hook in every frame) reads the HLS master playlist's `#EXT-X-MEDIA:TYPE=AUDIO` languages → `window.__rfAudioDone[id]("en,hi")`; 30 s limit, then the WebView is destroyed. Picker shows only with 2+ languages. Default: original language if en/hi/mr, else English. On Watch, `setAudioLang(code)`; the same hook in the overlay rewrites the playlist so that language is `DEFAULT=YES` → any hls.js / JW player starts in it. Cache 3 days (6 h when nothing found), choice per title/series. LG/browser: no picker (the iframe player can't be inspected). Verified headless on VixSrc (it/en switch); Cineby needs a real-device check.
+- **Watch in Order** (movie + series page; `utils/watchOrder.js`, `components/WatchOrderRow.jsx`): Wikidata API (title's P179 series > P8345 franchise; members with TMDB P4947/P4983; release order), TMDB collection fallback, 1-week cache.
 
 ### Android overlay player (`MainActivity.java`)
 - Embed URLs load as the **top-level page** of a second, native WebView (`RushFlixBridge.openPlayer`), not an iframe, so autoplay works.
@@ -134,7 +136,7 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
   | Rewind / Fast-forward | ±30 s | same |
   | Back | close the player | close the open menu, else leave controls mode |
 
-  Controls mode lives in `PLAYER_SCRIPT` (`ctl_enter/ctl_move/ctl_ok/ctl_back`, `.rf-focus` outline); the player frame reports it via `RushFlixProgress.controlsMode(bool)`. Navigable: visible `#controls button.jw-btn` + centre/Up Next buttons (Airplay/Cast/Fullscreen skipped), or the open `.jw-menu`'s rows. It ends by itself when the player hides its bar. Some titles' quality lists map rows oddly (720p → 1080p) — that's the player, a mouse click does the same.
+  Controls mode lives in `PLAYER_SCRIPT` (`ctl_enter/ctl_move/ctl_ok/ctl_back`, `.rf-focus` outline); the player frame reports it via `RushFlixProgress.controlsMode(bool)`. Navigable: visible `#controls button.jw-btn` + centre/Up Next buttons (Airplay/Cast/Fullscreen skipped), or the open `.jw-menu`'s rows. It ends by itself when the player hides its bar. **Other servers** (Vidrock, VixSrc = JW Player, VidNest; anything without Cineby's `#controls`, test `cb()`): generic mode — all visible buttons / menu items / pointer-cursor boxes on screen (no links, no seek bar, no cast/PiP/fullscreen/download), arrows move by position, OK clicks, a menu it opened keeps the arrows inside until Back (Escape, then the opener again); leaves after ~2.5 s once nothing highlighted is visible. Tested headless on Vidrock + VixSrc (VidNest and Cineby blank themselves under DevTools). Some titles' quality lists map rows oddly (720p → 1080p) — that's the player, a mouse click does the same.
 - **Autoplay next episode + "Are you still watching?"** (Android, series only):
   - Cineby has its own auto-next (8 s countdown `#upnext`, switches episode **in place**) but ships it off (`CONFIG.autoNext:false`, URL params ignored). `PLAYER_SCRIPT` turns it on from its 1 s check (the page sets `CONFIG` after the `<video>` appears) **only to learn which episode is next** (`#upnextTitle` "S01 E04", season ends handled).
   - ⚠️ **Never use Cineby's in-place switch** (v2.8.0 did): each stream request needs a single-use `CONFIG.apiToken` (exp ≈ 61 s after page render), refreshed by re-fetching the page's `?vs=` URL, which soon answers 403 "Expired". After a real episode the switch failed → "This media is unavailable", and a play press then replayed the finished episode. v2.8.1: the script cancels Cineby's countdown (`#upnextCancel`), shows its own (`#rf-next`, 8 s, Play now / Cancel; OK/Play = Play now, Back = Cancel) and calls `RushFlixProgress.next(s, e, hold)` → Java `loadNextEpisode` reloads the overlay on `…/tv/{id}/{s}/{e}` (fresh page + pass, like opening it from the app) and `autoTap`s the landing Play (synthetic taps don't reset the count).
@@ -173,7 +175,6 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
 | Android wrapper | [Capacitor 8](https://capacitorjs.com/) (+ `androidx.webkit` for the overlay player) |
 | webOS packaging | Pure Node.js IPK builder (`scripts/package-webos.js`) |
 | Metadata | [TMDB API](https://developer.themoviedb.org/), [AniList GraphQL](https://anilist.gitbook.io/anilist-apiv2-docs/) |
-| Intro detection | [AniSkip API](https://aniskip.com/) |
 | Live TV | [iptv-org](https://github.com/iptv-org/iptv) M3U playlists + JSON API |
 | Storage | `localStorage` (per profile, no backend) |
 
@@ -190,7 +191,6 @@ Rush-Flix/
 │   │   ├── TVNavBar.jsx          # Top navigation (incl. Live TV country/category/language tabs)
 │   │   ├── MediaCard.jsx         # Poster card with progress bar + D-pad focus
 │   │   ├── SetupScreen.jsx       # First-run TMDB setup (QR pairing / manual entry)
-│   │   ├── ApiKeyQRModal.jsx     # QR pairing for Wyzie / SubDL keys
 │   │   ├── UpdateDialog.jsx      # Update banner/dialog: APK download+install, IPK link on webOS
 │   │   ├── FeedbackSection.jsx   # Settings → Feedback (GitHub Issues)
 │   │   ├── SearchModal.jsx       # Full-screen search
@@ -201,7 +201,7 @@ Rush-Flix/
 │   │   ├── TVPage.jsx            # Show detail + episodes + player
 │   │   ├── LiveTVPage.jsx        # Live TV grid: search + filters
 │   │   ├── LibraryPage.jsx       # Continue Watching, Watchlist, History
-│   │   ├── SettingsPage.jsx      # Settings (7 tabs)
+│   │   ├── SettingsPage.jsx      # Settings (5 tabs: General, Interface, Data, Live TV, Feedback)
 │   │   ├── SourcesPage.jsx       # Custom sources
 │   │   ├── ProfileSelectPage.jsx # Profiles
 │   │   └── PhoneSetupPage.jsx    # Page the phone opens after scanning the QR code
@@ -212,7 +212,7 @@ Rush-Flix/
 │   │   ├── tvNav.js              # D-pad navigation
 │   │   ├── storage.js            # localStorage helpers + STORAGE_KEYS
 │   │   ├── platform.js           # isWebOS / isCapacitorNative
-│   │   └── …                     # profiles, aniSkip, subtitles, lanSync, homeLayout, appearance
+│   │   └── …                     # profiles, lanSync, homeLayout, dataTransfer (Settings → Data backups), trailerSources, relay
 │   └── App.jsx                   # Routing, profiles, back-button handling
 ├── android/app/src/main/java/com/rushflix/app/
 │   ├── MainActivity.java         # Overlay player, PLAYER_SCRIPT, remote keys, back button

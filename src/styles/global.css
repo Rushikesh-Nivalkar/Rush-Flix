@@ -302,24 +302,6 @@ body,
 }
 
 /* ── Cards ──────────────────────────────────────────────────────────────── */
-body.compact-mode .card-info {
-    padding: 6px 8px;
-}
-body.compact-mode .card-title {
-    font-size: 11px;
-}
-body.compact-mode .card-year {
-    font-size: 10px;
-}
-
-body.no-anim *,
-body.no-anim *::before,
-body.no-anim *::after {
-    transition-duration: 0.001ms !important;
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-}
-
 .card {
     cursor: pointer;
     border-radius: var(--radius);

@@ -1,5 +1,5 @@
-export const isWebOS = /Web0S|webOS|LG Browser/i.test(navigator.userAgent) ||
-                       typeof window.webOS !== "undefined";
+export const isWebOS = typeof window !== "undefined" && (
+  /Web0S|webOS|LG Browser/i.test(navigator.userAgent) || typeof window.webOS !== "undefined");
 
 // Android: stop the TV screensaver while a video is actually playing.
 // `reason` lets several players ("live", "video") hold it independently;

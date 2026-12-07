@@ -1,12 +1,9 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { storage, STORAGE_KEYS, getCurrentPStore } from "../utils/storage";
+import { storage, STORAGE_KEYS } from "../utils/storage";
 import {
   getSourceUrl, checkSourceRedirect, saveSourceRedirect,
   getServerUrls, serverForUrl, rememberGoodServer,
 } from "../utils/api";
-import { fetchAniSkipTimings } from "../utils/aniSkip";
-import { fetchSubtitleUrl, revokeSubtitleUrl } from "../utils/subtitleFetch";
-import { SUBTITLE_LANGUAGES } from "../utils/subtitles";
 import { keepAwake } from "../utils/platform";
 
 const UP_NEXT_DELAY = 10;
@@ -36,8 +33,8 @@ export default function TVPlayer({
   currentEpIndex = -1,
   onNextEpisode = null,
   onEpisodeChange = null,
-  // AniSkip
-  malId = null,
+  // Audio language code from the page's Audio picker / default rule (Android only)
+  audioLang = "",
   // Network
   offline = false,
   skipGate = false,
@@ -55,16 +52,6 @@ export default function TVPlayer({
   const [videoError, setVideoError] = useState(false);
   const [showEpList, setShowEpList] = useState(false);
   const [upNextCountdown, setUpNextCountdown] = useState(null);
-  const [skipIntroSegment, setSkipIntroSegment] = useState(null);
-  const [showSkipIntro, setShowSkipIntro] = useState(false);
-  // Subtitles
-  const [subtitleUrl, setSubtitleUrl] = useState(null);
-  const [subtitleEnabled, setSubtitleEnabled] = useState(false);
-  const [subtitleLang, setSubtitleLang] = useState(
-    () => getCurrentPStore().get(STORAGE_KEYS.SUBTITLE_LANG) || "en",
-  );
-  const [showLangPicker, setShowLangPicker] = useState(false);
-  const [subtitleLoading, setSubtitleLoading] = useState(false);
   const [iframeActive, setIframeActive] = useState(skipGate);
   const [showDebug, setShowDebug] = useState(false);
 
@@ -78,9 +65,6 @@ export default function TVPlayer({
     };
   }, [onClose]);
 
-  const subtitleSize = getCurrentPStore().get(STORAGE_KEYS.SUBTITLE_SIZE) || "medium";
-  const subtitlePosition = getCurrentPStore().get(STORAGE_KEYS.SUBTITLE_POSITION) || "bottom";
-
   const videoRef = useRef(null);
   const iframeRef = useRef(null);
   const progressInterval = useRef(null);
@@ -88,8 +72,6 @@ export default function TVPlayer({
   const inputRef = useRef(null);
   const positionRestored = useRef(false);
 
-  const introSkipMode = getCurrentPStore().get(STORAGE_KEYS.INTRO_SKIP_MODE) || "prompt";
-  const introSkipDuration = getCurrentPStore().get(STORAGE_KEYS.INTRO_SKIP_DURATION) || 90;
   const hasNextEp = currentEpIndex >= 0 && currentEpIndex < episodeList.length - 1;
   const nextEp = hasNextEp ? episodeList[currentEpIndex + 1] : null;
   const hasNextEpRef = useRef(false);
@@ -177,66 +159,6 @@ export default function TVPlayer({
     return () => window.removeEventListener("keydown", handler);
   }, [onClose, mode, showEpList, upNextCountdown, episodeList.length]);
 
-  // Fetch intro timings: AniSkip for anime, fixed window for all other content
-  useEffect(() => {
-    if (introSkipMode === "off") { setSkipIntroSegment(null); return; }
-    if (malId && episode) {
-      fetchAniSkipTimings(malId, episode).then((timings) => {
-        if (timings?.intro) setSkipIntroSegment(timings.intro);
-      }).catch(() => {});
-    } else {
-      setSkipIntroSegment({ startTime: 0, endTime: introSkipDuration });
-    }
-  }, [malId, episode, introSkipMode, introSkipDuration]);
-
-  // Apply subtitle size CSS var
-  useEffect(() => {
-    const sizeMap = { small: "1.1rem", medium: "1.6rem", large: "2.2rem" };
-    document.documentElement.style.setProperty("--sub-size", sizeMap[subtitleSize] || "1.6rem");
-    return () => document.documentElement.style.removeProperty("--sub-size");
-  }, [subtitleSize]);
-
-  // Apply subtitle cue position after track loads
-  useEffect(() => {
-    if (!subtitleUrl || !videoRef.current) return;
-    const video = videoRef.current;
-    const applyPosition = () => {
-      const track = video.textTracks[0];
-      if (!track || !track.cues) return;
-      const lineVal = subtitlePosition === "top" ? 10 : 90;
-      for (const cue of track.cues) {
-        cue.line = lineVal;
-        cue.snapToLines = false;
-      }
-    };
-    const onLoad = () => applyPosition();
-    video.addEventListener("loadedmetadata", onLoad);
-    applyPosition();
-    return () => video.removeEventListener("loadedmetadata", onLoad);
-  }, [subtitleUrl, subtitlePosition]);
-
-  // Fetch subtitles when video mode active and TMDB ID known
-  useEffect(() => {
-    if (mode !== "video" || !tmdbId) return;
-    const subtitlePref = getCurrentPStore().get(STORAGE_KEYS.SUBTITLE_ENABLED);
-    if (subtitlePref === false) return;
-    let cancelled = false;
-    setSubtitleLoading(true);
-    fetchSubtitleUrl(tmdbId, mediaType, season, episode, subtitleLang).then((url) => {
-      if (cancelled) return;
-      if (url) {
-        setSubtitleUrl(url);
-        setSubtitleEnabled(true);
-      }
-    }).catch(() => {}).finally(() => { if (!cancelled) setSubtitleLoading(false); });
-    return () => { cancelled = true; };
-  }, [mode, tmdbId, mediaType, season, episode, subtitleLang]);
-
-  // Revoke blob URLs on unmount
-  useEffect(() => {
-    return () => { if (subtitleUrl) revokeSubtitleUrl(subtitleUrl); };
-  }, [subtitleUrl]);
-
   // Progress save interval (every 5s when playing)
   const saveProgress = useCallback(() => {
     const v = videoRef.current;
@@ -304,6 +226,9 @@ export default function TVPlayer({
     const bridge = window.RushFlixBridge;
     if (!bridge) return;
     const seekTo = initialTimestamp > 30 ? Math.floor(initialTimestamp) : 0;
+    // Audio language picked on the movie / series page: the player makes it the
+    // stream's default track (AudioProbe.AUDIO_HOOK). "" = the stream's own default.
+    try { bridge.setAudioLang?.(audioLang || ""); } catch { /* older app */ }
     if (servers && typeof bridge.openPlayerServers === "function") {
       bridge.openPlayerServers(JSON.stringify(servers), seekTo);
     } else {
@@ -360,24 +285,6 @@ export default function TVPlayer({
       }
     }
   }, [initialProgress]);
-
-  // Time update: skip intro detection
-  const handleTimeUpdate = useCallback(() => {
-    const v = videoRef.current;
-    if (!v || !skipIntroSegment || introSkipMode === "off") return;
-    const t = v.currentTime;
-    const { startTime, endTime } = skipIntroSegment;
-    if (t >= startTime && t <= endTime) {
-      if (introSkipMode === "auto") {
-        v.currentTime = endTime;
-        setShowSkipIntro(false);
-      } else {
-        setShowSkipIntro(true);
-      }
-    } else {
-      setShowSkipIntro(false);
-    }
-  }, [skipIntroSegment, introSkipMode]);
 
   // Up Next countdown
   function startUpNext() {
@@ -502,8 +409,6 @@ export default function TVPlayer({
           <div>offline: <b>{String(offline)}</b></div>
           <div>buffering: <b>{String(buffering)}</b></div>
           <div>videoError: <b>{String(videoError)}</b></div>
-          <div>introMode: <b>{introSkipMode}</b></div>
-          <div>skipSeg: <b>{skipIntroSegment ? `${skipIntroSegment.startTime}–${skipIntroSegment.endTime}s` : "none"}</b></div>
           <div style={{ marginTop: 6, wordBreak: "break-all", color: "#8ff" }}>url: {url || "(none)"}</div>
         </div>
       )}
@@ -553,7 +458,6 @@ export default function TVPlayer({
             src={url}
             autoPlay
             controls
-            onTimeUpdate={handleTimeUpdate}
             onWaiting={() => setBuffering(true)}
             onPlaying={() => { setBuffering(false); setVideoError(false); keepAwake("video", true); }}
             onPause={() => keepAwake("video", false)}
@@ -568,17 +472,7 @@ export default function TVPlayer({
               keepAwake("video", false);
             }}
             onEnded={(e) => { keepAwake("video", false); handleVideoEnded(e); }}
-          >
-            {subtitleUrl && (
-              <track
-                kind="subtitles"
-                src={subtitleUrl}
-                default={subtitleEnabled}
-                label={SUBTITLE_LANGUAGES.find((l) => l.code === subtitleLang)?.label || subtitleLang}
-                srcLang={subtitleLang}
-              />
-            )}
-          </video>
+          />
 
           {buffering && !videoError && (
             <div className="player-buffering"><div className="spinner" /></div>
@@ -609,73 +503,6 @@ export default function TVPlayer({
                 </button>
               </div>
             </div>
-          )}
-
-          {/* Subtitle controls */}
-          {tmdbId && mode === "video" && (
-            <div className="subtitle-controls">
-              <button
-                className={`subtitle-toggle-btn tv-focusable${subtitleEnabled && subtitleUrl ? " active" : ""}`}
-                tabIndex={0}
-                disabled={subtitleLoading || !subtitleUrl}
-                onClick={() => {
-                  const v = videoRef.current;
-                  if (!v) return;
-                  const track = v.textTracks[0];
-                  if (track) {
-                    const next = !subtitleEnabled;
-                    track.mode = next ? "showing" : "hidden";
-                    setSubtitleEnabled(next);
-                    getCurrentPStore().set(STORAGE_KEYS.SUBTITLE_ENABLED, next);
-                  }
-                }}
-              >
-                {subtitleLoading ? "CC …" : subtitleUrl ? (subtitleEnabled ? "CC On" : "CC Off") : "CC N/A"}
-              </button>
-              {subtitleUrl && (
-                <button
-                  className="subtitle-lang-btn tv-focusable"
-                  tabIndex={0}
-                  onClick={() => setShowLangPicker((v) => !v)}
-                >
-                  {SUBTITLE_LANGUAGES.find((l) => l.code === subtitleLang)?.label || subtitleLang}
-                </button>
-              )}
-              {showLangPicker && (
-                <div className="subtitle-lang-picker">
-                  {SUBTITLE_LANGUAGES.map((l) => (
-                    <button
-                      key={l.code}
-                      className={`subtitle-lang-option tv-focusable${l.code === subtitleLang ? " selected" : ""}`}
-                      tabIndex={0}
-                      onClick={() => {
-                        setSubtitleLang(l.code);
-                        getCurrentPStore().set(STORAGE_KEYS.SUBTITLE_LANG, l.code);
-                        setShowLangPicker(false);
-                        setSubtitleUrl(null);
-                      }}
-                    >
-                      {l.label}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {showSkipIntro && introSkipMode === "prompt" && (
-            <button
-              className="skip-intro-btn tv-focusable"
-              tabIndex={0}
-              onClick={() => {
-                if (videoRef.current && skipIntroSegment) {
-                  videoRef.current.currentTime = skipIntroSegment.endTime;
-                }
-                setShowSkipIntro(false);
-              }}
-            >
-              Skip Intro →
-            </button>
           )}
 
           {hasNextEp && upNextCountdown === null && (

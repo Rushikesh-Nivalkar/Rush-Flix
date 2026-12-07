@@ -213,6 +213,14 @@ function getNextFocus(activeEl, direction) {
       activeEl = card;
     }
   }
+  // [data-nav-up="<selector>"]: Up from inside goes straight to that element
+  // (Platforms: from the Top 10 Movies/Series switch back to the picked logo,
+  // not whichever logo happens to sit above the switch).
+  const upTo = !trap && direction === "up" ? activeEl?.closest?.("[data-nav-up]") : null;
+  if (upTo) {
+    const target = document.querySelector(upTo.getAttribute("data-nav-up"));
+    if (target && target.offsetParent !== null) return target;
+  }
   const elements = getFocusableElements(trap);
   if (!elements.length) return null;
   if (!elements.includes(activeEl)) return elements[0];

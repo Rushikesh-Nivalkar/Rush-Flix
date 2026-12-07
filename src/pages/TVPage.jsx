@@ -2,8 +2,10 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import {
   tmdbFetch, imgUrl, fetchAnilistData,
   cleanAnilistDescription, isAnimeContent,
-  getSourceUrl,
+  getSourceUrl, getServerUrls,
 } from "../utils/api";
+import AudioPicker, { useAudioLanguage } from "../components/AudioPicker";
+import { canProbeAudio } from "../utils/audioLang";
 import {
   PlayIcon, BookmarkIcon, BookmarkFillIcon, BackIcon,
   StarIcon, FilmIcon, WatchedIcon, TrailerIcon,
@@ -13,6 +15,7 @@ import { isRestricted, getAgeLimitSetting } from "../utils/ageRating";
 import { storage } from "../utils/storage";
 import TVPlayer from "../components/TVPlayer";
 import ResumeDialog from "../components/ResumeDialog";
+import WatchOrderRow from "../components/WatchOrderRow";
 
 export default function TVPage({
   item, apiKey, onSave, isSaved, onHistory,
@@ -23,6 +26,7 @@ export default function TVPage({
   onSeriesNext, onSeriesNextClear,
   continueEntry = null,
   offline = false,
+  onSelect,
 }) {
   // Where to pick up: the show's live Continue Watching entry (also known when the
   // show is opened from Search / any other row, and moves on to the next episode
@@ -49,7 +53,7 @@ export default function TVPage({
   useEffect(() => {
     if (!apiKey) return;
     let mounted = true;
-    tmdbFetch(`/tv/${item.id}?append_to_response=videos`, apiKey)
+    tmdbFetch(`/tv/${item.id}?append_to_response=videos,external_ids`, apiKey)
       .then((data) => {
         if (!mounted) return;
         setDetails(data);
@@ -224,6 +228,15 @@ export default function TVPage({
   const overview = anilistData ? cleanAnilistDescription(anilistData.description) || details?.overview : details?.overview;
   const restricted = isRestricted(ageRating?.minAge, getAgeLimitSetting(storage));
 
+  // Audio picker: the stream's real languages, checked hidden in the background on
+  // the episode Watch would start (Android). One choice for the whole series.
+  const probeEp = resume || { season: 1, episode: 1 };
+  const audio = useAudioLanguage(
+    `tv_${item.id}`,
+    details?.original_language || item.original_language,
+    !restricted && canProbeAudio() ? getServerUrls("tv", item.id, probeEp.season, probeEp.episode)[0]?.url : null,
+  );
+
   if (playing) {
     const pk = epKey(playing.season, playing.episode);
     const epIdx = episodes.findIndex((e) => e.episode_number === playing.episode);
@@ -244,10 +257,10 @@ export default function TVPage({
         currentEpIndex={epIdx}
         onNextEpisode={handleNextEpisode}
         onEpisodeChange={handlePlayerEpisode}
-        malId={anilistData?.idMal || null}
         offline={offline}
         prefilledUrl={getSourceUrl("tv", item.id, playing.season, playing.episode)}
         skipGate={true}
+        audioLang={audio.lang}
       />
     );
   }
@@ -293,6 +306,7 @@ export default function TVPage({
                 </button>
               )}
             </div>
+            {!restricted && <AudioPicker codes={audio.codes} value={audio.lang} onChange={audio.pick} />}
           </div>
         </div>
       </div>
@@ -361,6 +375,19 @@ export default function TVPage({
           </>
         )}
       </div>
+
+      {/* Rest of the franchise, release order (only when this series is part of one) */}
+      {onSelect && (
+        <WatchOrderRow
+          type="tv"
+          details={details}
+          apiKey={apiKey}
+          onSelect={onSelect}
+          watched={watched}
+          onMarkWatched={onMarkWatched}
+          onMarkUnwatched={onMarkUnwatched}
+        />
+      )}
 
       {showTrailer && trailerKey && <TrailerModal trailerKey={trailerKey} onClose={() => setShowTrailer(false)} />}
       {resumeAsk && (

@@ -198,7 +198,8 @@ export default function PlatformsPage({ apiKey, offline, onSelect, watched, onMa
   // "Top 10  [ Movies | Series ]" — Enter / click on a tab swaps the row in place.
   const renderTopRow = () => (
     <div key="top" className="section">
-      <div className="section-title row-title-tabs">
+      {/* Up from the Movies/Series switch → back to the picked platform's logo */}
+      <div className="section-title row-title-tabs" data-nav-up=".platform-tile--selected">
         <span>Top 10 on {platform.name}</span>
         <TypeTabs value={topType} onChange={setTopType} label="Top 10" />
       </div>

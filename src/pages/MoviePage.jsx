@@ -1,14 +1,17 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   tmdbFetch, imgUrl, fetchAnilistData, cleanAnilistDescription,
-  isAnimeContent, getSourceUrl,
+  isAnimeContent, getSourceUrl, getServerUrls,
 } from "../utils/api";
+import AudioPicker, { useAudioLanguage } from "../components/AudioPicker";
+import { canProbeAudio } from "../utils/audioLang";
 import {
   PlayIcon, BookmarkIcon, BookmarkFillIcon, BackIcon,
   StarIcon, FilmIcon, WatchedIcon, TrailerIcon,
 } from "../components/Icons";
 import TrailerModal from "../components/TrailerModal";
 import MediaCard from "../components/MediaCard";
+import WatchOrderRow from "../components/WatchOrderRow";
 import { storage } from "../utils/storage";
 import { fetchMovieRating, isRestricted, getAgeLimitSetting, getRatingCountry } from "../utils/ageRating";
 import TVPlayer from "../components/TVPlayer";
@@ -62,7 +65,7 @@ export default function MoviePage({
   useEffect(() => {
     if (!apiKey) return;
     let mounted = true;
-    tmdbFetch(`/movie/${item.id}?append_to_response=videos,credits,similar`, apiKey)
+    tmdbFetch(`/movie/${item.id}?append_to_response=videos,credits,similar,external_ids`, apiKey)
       .then((data) => {
         if (!mounted) return;
         setDetails(data);
@@ -124,6 +127,14 @@ export default function MoviePage({
 
   const restricted = isRestricted(ageRating?.minAge, getAgeLimitSetting(storage));
 
+  // Audio picker: the stream's real languages, checked hidden in the background
+  // (Android). Not checked for restricted titles — they can't be played here.
+  const audio = useAudioLanguage(
+    progressKey,
+    details?.original_language || item.original_language,
+    !restricted && canProbeAudio() ? getServerUrls("movie", item.id)[0]?.url : null,
+  );
+
   if (playing) {
     return (
       <TVPlayer
@@ -139,6 +150,7 @@ export default function MoviePage({
         mediaType="movie"
         prefilledUrl={getSourceUrl("movie", item.id)}
         skipGate={true}
+        audioLang={audio.lang}
       />
     );
   }
@@ -213,9 +225,21 @@ export default function MoviePage({
                 <WatchedIcon /> {isWatched ? "Unwatch" : "Mark Watched"}
               </button>
             </div>
+            {!restricted && <AudioPicker codes={audio.codes} value={audio.lang} onChange={audio.pick} />}
           </div>
         </div>
       </div>
+
+      {/* Rest of the franchise, release order (only when this movie is part of one) */}
+      <WatchOrderRow
+        type="movie"
+        details={details}
+        apiKey={apiKey}
+        onSelect={onSelect}
+        watched={watched}
+        onMarkWatched={onMarkWatched}
+        onMarkUnwatched={onMarkUnwatched}
+      />
 
       {/* Similar movies */}
       {similar.length > 0 && (

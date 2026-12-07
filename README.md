@@ -81,7 +81,7 @@ Keep the token handy (e.g. in your phone's notes). You'll paste it during setup.
 
 ### 3. Updating
 
-- Rush Flix checks for updates by itself (a banner appears on the Home screen), or go to **Settings → Playback → Check for updates**.
+- Rush Flix checks for updates by itself (a banner appears on the Home screen), or go to **Settings → General → Check for updates**.
 - Choose update and it downloads and installs **inside the app**. Your profiles, history and watchlist are kept.
 - **On version 2.5.0 – 2.7.0?** Those versions' update button doesn't work. Install the latest version once using [step 1](#1-install); it installs over the top and keeps your data. After that, updates work from inside the app.
 - ⚠️ **Never uninstall Rush Flix to update.** Uninstalling deletes your profiles and history.
@@ -139,7 +139,7 @@ LG only lets you install your own apps through its **Developer Mode**, and you n
 
 ### 3. Updating
 
-- Rush Flix tells you when a new version is out (Home screen banner, or **Settings → Playback → Check for updates**). The message includes the download link.
+- Rush Flix tells you when a new version is out (Home screen banner, or **Settings → General → Check for updates**). The message includes the download link.
 - LG doesn't allow apps to update themselves. Download the new `.ipk` and run the same `ares-install` command from your computer. Your data is kept.
 
 ---
@@ -159,8 +159,8 @@ LG only lets you install your own apps through its **Developer Mode**, and you n
 - **Autoplay next episode (Android):** series keep playing like Netflix. After 3 episodes in a row without touching the remote, the next one waits behind *Are you still watching?*
 - **Live TV** from free [iptv-org](https://github.com/iptv-org/iptv) channels: search, filter by country, category or language, hide adult channels, and see the region when a channel is geo-blocked.
 - **Parental limit:** hide titles above an age rating.
-- **Personal touches:** accent colours, larger text, reorder home rows, intro-skip settings.
-- **Your own videos:** add direct MP4/HLS links, shared libraries and Archive.org content (subtitles work for these).
+- **Your Home page:** reorder or hide the Home rows (Settings → Interface).
+- **Your own videos:** add direct MP4/HLS links, shared libraries and Archive.org content.
 - **Feedback** straight from the app (Settings → Feedback).
 
 ## What it can't do
@@ -169,7 +169,8 @@ LG only lets you install your own apps through its **Developer Mode**, and you n
 - **Some titles won't play.** Streaming exclusives (Netflix/Disney+/Amazon originals) often have no working stream, and new releases can take a while to appear.
 - **Players are third-party.** Rush Flix plays through Cineby, with Vidrock, VixSrc and VidNest as backups. If all four are down, nothing plays until one is back. The Android app follows Cineby automatically if it moves to a new web address.
 - **No single audio-language or quality menu.** That's decided by each player; switching server is the way to try a different language or quality.
-- **No subtitles for normal movies/shows.** Subtitles only work for your own direct video links.
+- **Subtitles come from the player.** Turn them on with the player's CC button; there are no subtitle settings in the app (and none for your own direct video links).
+- **Trailers come from YouTube.** If YouTube won't play one, the app says *No trailer found*.
 - **Ads inside the player:** the Android app (TV, phone, Fire TV) has a built-in ad blocker — pop-ups, ad overlays (like fake "Confirm you're not a robot" QR codes), trackers and known scam or malware sites are blocked. New ad networks appear all the time, so one may occasionally slip through until the next update. On LG TVs and in browsers, ads may still appear.
 - **Live TV:** many channels are region-locked (a VPN on your router helps), and there's no TV guide or recording.
 - **Data stays on the device.** There's no cloud account; uninstalling deletes your profiles and history.
@@ -220,7 +221,6 @@ The author provides this code for educational purposes. **Use at your own risk.*
 
 - [TMDB](https://www.themoviedb.org/): movie and TV metadata
 - [AniList](https://anilist.co/): anime metadata
-- [AniSkip](https://aniskip.com/): anime intro/outro timings
 - [iptv-org](https://github.com/iptv-org/iptv): free Live TV channel lists
 - [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) (GPL-3.0): the ad, pop-up and malware lists built into the Android app (Pro, Pop-Up Ads, Threat Intel mini)
 - [FMHY Filterlist](https://github.com/fmhy/FMHYFilterlist): known unsafe and fake streaming sites, also blocked in the Android app

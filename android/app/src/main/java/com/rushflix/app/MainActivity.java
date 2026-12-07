@@ -49,6 +49,9 @@ public class MainActivity extends BridgeActivity {
     // Host of the embed URL currently loaded — top-level navigations elsewhere are ads.
     // volatile: read by shouldInterceptRequest on WebView network threads.
     private volatile String playerHost = null;
+    // Audio language picked on the movie / series page ("" = the stream's own default).
+    private volatile String audioLang = "";
+    private AudioProbe audioProbe; // UI thread only
     // Drops ad/tracker requests made inside the player (assets/adblock/domains.txt).
     private final AdBlocker adBlocker = new AdBlocker();
     // True once PLAYER_SCRIPT found a <video> in any frame of the current player page.
@@ -159,12 +162,61 @@ public class MainActivity extends BridgeActivity {
         "function root(){return document.querySelector('#player')||(v&&v.parentElement)||document.body;}" +
         "var lastAct=0;" +
         "['pointermove','pointerdown','keydown'].forEach(function(t){document.addEventListener(t,function(){lastAct=Date.now();},true);});" +
-        "function wake(){lastAct=Date.now();try{var r=root(),b=r.getBoundingClientRect();" +
-        "r.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,clientX:b.left+b.width/2,clientY:b.top+b.height/2}));}catch(e){}}" +
+        "function wake(){lastAct=Date.now();try{var r=root(),b=r.getBoundingClientRect(),o={bubbles:true,clientX:b.left+b.width/2,clientY:b.top+b.height/2};" +
+        "r.dispatchEvent(new PointerEvent('pointermove',o));if(!cb()){var t=v||r;t.dispatchEvent(new PointerEvent('pointermove',o));t.dispatchEvent(new MouseEvent('mousemove',o));}}catch(e){}}" +
         "function vis(e){var r=e.getBoundingClientRect();if(r.width<2||r.height<2)return false;" +
         "var cs=getComputedStyle(e);return cs.display!=='none'&&cs.visibility!=='hidden'&&cs.pointerEvents!=='none';}" +
+        // Cineby's own player (custom bar, #controls). Any other server's player (Vidrock,
+        // VixSrc = JW Player, VidNest…) uses the generic controls mode below.
+        "function cb(){return !!document.querySelector('#controls button.jw-btn');}" +
+        // Generic controls mode: every visible button / menu item on screen; the arrows move
+        // by position (nearest in that direction), OK clicks, Back closes a menu it opened.
+        // Skips cast / AirPlay / PiP / fullscreen / download / share (no use on a TV).
+        "var G='button,[role=button],[role=menuitem],[role=menuitemradio],[role=menuitemcheckbox],[role=option],[role=tab],[role=radio],select,.jw-settings-content-item';" +
+        "var SKIP=/cast|airplay|picture.in.picture|\\bpip\\b|full.?screen|download|share/i,gOpen=null;" +
+        "function gvis(e){if(!vis(e))return false;var cs=getComputedStyle(e);if(cs.opacity<0.05)return false;" +
+        "for(var p=e.parentElement,k=0;p&&k<8;p=p.parentElement,k++){if(getComputedStyle(p).opacity<0.05)return false;}return true;}" +
+        // Plus plain clickable boxes (Vidrock's quality rows are <div>s with a pointer
+        // cursor): the outermost pointer element only. Never links, never the wide seek bar.
+        "function gItems(){var W=innerWidth,H=innerHeight;var c=[].slice.call(document.querySelectorAll(G));" +
+        "[].forEach.call(document.querySelectorAll('div,span,li,label'),function(e){if(c.indexOf(e)>=0)return;var p=e.parentElement;" +
+        "if(getComputedStyle(e).cursor==='pointer'&&!(p&&getComputedStyle(p).cursor==='pointer')&&!e.closest('a,button'))c.push(e);});" +
+        "var l=c.filter(function(e){" +
+        "if(e.disabled||e.closest('[aria-hidden=\"true\"]')||!gvis(e))return false;var r=e.getBoundingClientRect();" +
+        "if(r.width*r.height>W*H*0.25||r.width>W*0.6||r.right<0||r.bottom<0||r.left>W||r.top>H)return false;" +
+        "return !SKIP.test((e.getAttribute('aria-label')||'')+' '+(e.title||'')+' '+e.id+' '+(typeof e.className==='string'?e.className:''));});" +
+        "return l.filter(function(e){return !l.some(function(o){return o!==e&&e.contains(o);});});}" +
+        "function gStart(l){for(var i=0;i<l.length;i++){var s=(l[i].getAttribute('aria-label')||'')+' '+(l[i].title||'');if(/^\\s*(play|pause)\\b/i.test(s))return i;}" +
+        "var b=0;for(i=1;i<l.length;i++){var r=l[i].getBoundingClientRect(),q=l[b].getBoundingClientRect();if(r.top>q.top+8||(Math.abs(r.top-q.top)<=8&&r.left<q.left))b=i;}return b;}" +
+        // While a menu it opened is showing, the arrows stay inside that menu.
+        "function gMove(d){var l=gItems();if(!l.length)return;var c=document.querySelector('.rf-focus');" +
+        "if(!c||l.indexOf(c)<0){sel=gStart(l);mark(l);return;}" +
+        "var pool=l;if(gOpen&&gOpen.items.some(gvis)){var m=l.filter(function(x){return gOpen.base.indexOf(x)<0;});if(m.length&&m.indexOf(c)>=0)pool=m;}" +
+        "var a=c.getBoundingClientRect(),ax=a.left+a.width/2,ay=a.top+a.height/2,best=null,bs=1e9;" +
+        "for(var i=0;i<pool.length;i++){if(pool[i]===c)continue;var r=pool[i].getBoundingClientRect(),dx=r.left+r.width/2-ax,dy=r.top+r.height/2-ay,s;" +
+        "if(d===1){if(dx>-4)continue;s=-dx+Math.abs(dy)*3;}else if(d===2){if(dx<4)continue;s=dx+Math.abs(dy)*3;}" +
+        "else if(d===3){if(dy>-4)continue;s=-dy+Math.abs(dx)*2;}else{if(dy<4)continue;s=dy+Math.abs(dx)*2;}" +
+        "if(s<bs){bs=s;best=pool[i];}}if(best){sel=l.indexOf(best);mark(l);}}" +
+        "function isClose(x){return /^\\s*(\u00d7|\u2715|x|close)\\s*$/i.test(x.getAttribute('aria-label')||x.textContent||'');}" +
+        "function gOk(e){var before=gItems();opener=e;" +
+        "if(e.tagName==='SELECT'){e.selectedIndex=(e.selectedIndex+1)%e.options.length;e.dispatchEvent(new Event('change',{bubbles:true}));}else e.click();" +
+        "setTimeout(function(){if(!ctl)return;var l=gItems(),nw=l.filter(function(x){return before.indexOf(x)<0;});" +
+        "if(nw.length){var inMenu=gOpen&&gOpen.items.some(gvis)&&gOpen.base.indexOf(e)<0;" +
+        "gOpen={opener:inMenu?gOpen.opener:e,base:inMenu?gOpen.base:before,items:nw};" +
+        "var k=nw.filter(function(x){return !isClose(x);});var pk=k.length?k:nw;sel=l.indexOf(pk[pick(pk)]);}" +
+        "else{var i=l.indexOf(e);sel=i>=0?i:gStart(l);}" +
+        "mark(l);wake();},250);}" +
+        "function gBack(){var m=gOpen;gOpen=null;if(m&&m.items.some(gvis)){" +
+        "var t=document.activeElement||document.body;t.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',keyCode:27,bubbles:true}));" +
+        "setTimeout(function(){if(m.items.some(gvis)&&m.opener&&gvis(m.opener))m.opener.click();" +
+        "setTimeout(function(){var l=gItems(),i=l.indexOf(m.opener);sel=i>=0?i:gStart(l);mark(l);wake();},200);},150);return;}" +
+        "setCtl(false);wake();}" +
+        // Leave generic controls mode once the player hides its bar (nothing highlighted on screen).
+        "setInterval(function(){if(!ctl||cb()||document.getElementById('rf-still')||document.getElementById('rf-next'))return;" +
+        "var f=document.querySelector('.rf-focus');if((!f||!gvis(f))&&Date.now()-lastAct>2500)setCtl(false);},1000);" +
         // Controls mode: remote highlight over the player's buttons / open menu items.
         "function items(){var ps=document.getElementById('rf-still')||document.getElementById('rf-next');if(ps)return [].slice.call(ps.querySelectorAll('button'));" +
+        "if(!cb())return gItems();" +
         "var m=document.querySelector('.jw-menu.is-open');" +
         "var l=m?m.querySelectorAll('.jw-row,.jw-result,.jw-menu-close,button,select,input')" +
         ":document.querySelectorAll('#controls button.jw-btn,#rew,#bigPlay,#fwd,#upnextPlay,#upnextCancel');" +
@@ -176,16 +228,21 @@ public class MainActivity extends BridgeActivity {
         "if(sel>=0&&l[sel]){l[sel].classList.add('rf-focus');try{l[sel].scrollIntoView({block:'nearest'});}catch(e){}}}" +
         "function setCtl(on){if(ctl===on)return;ctl=on;if(!on){sel=-1;mark([]);}" +
         "try{RushFlixProgress.controlsMode(on);}catch(e){}}" +
-        "function ctlEnter(){wake();var l=items();if(!l.length)return;css();setCtl(true);" +
+        // Other players show their bar a moment after the wake-up mouse move.
+        "function ctlEnter(){wake();if(!cb()&&!document.getElementById('rf-still')&&!document.getElementById('rf-next')){" +
+        "setTimeout(function(){var l=gItems();if(!l.length)return;css();setCtl(true);gOpen=null;sel=gStart(l);mark(l);wake();},250);return;}" +
+        "var l=items();if(!l.length)return;css();setCtl(true);" +
         "var p=l.indexOf(document.querySelector('#play'));if(p<0)p=l.indexOf(document.querySelector('#bigPlay'));" +
         "sel=p>=0?p:0;mark(l);}" +
         // dir: 1=left 2=right 3=up 4=down. Bar = left/right; open menu = up/down (left/right too).
-        "function ctlMove(d){wake();var l=items();if(!l.length)return;" +
+        "function ctlMove(d){wake();if(!cb()&&!document.getElementById('rf-still')&&!document.getElementById('rf-next')){gMove(d);return;}" +
+        "var l=items();if(!l.length)return;" +
         "var cur=l.indexOf(document.querySelector('.rf-focus'));if(cur<0)cur=0;" +
         "var menu=!!document.querySelector('.jw-menu.is-open,#rf-still,#rf-next');" +
         "var st=menu?((d===2||d===4)?1:-1):(d===2?1:d===1?-1:0);" +
         "sel=Math.max(0,Math.min(l.length-1,cur+st));mark(l);}" +
         "function ctlOk(){var l=items(),e=document.querySelector('.rf-focus')||l[sel];if(!e)return;" +
+        "if(!cb()&&!document.getElementById('rf-still')&&!document.getElementById('rf-next')){gOk(e);return;}" +
         "if(!document.querySelector('.jw-menu.is-open'))opener=e;" +
         "if(e.tagName==='SELECT'){e.selectedIndex=(e.selectedIndex+1)%e.options.length;" +
         "e.dispatchEvent(new Event('change',{bubbles:true}));}else e.click();" +
@@ -196,6 +253,7 @@ public class MainActivity extends BridgeActivity {
         // Back: close an open menu (player's own Escape handler) else leave controls mode.
         "function ctlBack(){if(document.getElementById('rf-still')){stillStop();return;}" +
         "var rn=document.getElementById('rf-no');if(rn){rn.click();return;}" +
+        "if(!cb()){gBack();return;}" +
         "if(document.querySelector('.jw-menu.is-open')){" +
         "document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));" +
         "[].forEach.call(document.querySelectorAll('.jw-menu.is-open'),function(m){m.classList.remove('is-open');});" +
@@ -315,7 +373,7 @@ public class MainActivity extends BridgeActivity {
         "if(ok)upNext(s,e);else goNext(s,e,true);},1000);" +
         // Leave controls mode when the player hides its bar (no menu / prompt open).
         "try{var ro=root();new MutationObserver(function(){" +
-        "if(ctl&&!ro.classList.contains('show-ui')&&!document.querySelector('.jw-menu.is-open,#rf-still,#rf-next'))setCtl(false);" +
+        "if(ctl&&cb()&&!ro.classList.contains('show-ui')&&!document.querySelector('.jw-menu.is-open,#rf-still,#rf-next'))setCtl(false);" +
         "}).observe(ro,{attributes:true,attributeFilter:['class']});}catch(e){}" +
         "try{RushFlixProgress.videoReady();}catch(e){}" +
         "setInterval(function(){" +
@@ -395,6 +453,64 @@ public class MainActivity extends BridgeActivity {
         public int relayPort() {
             TokenRelayServer s = tokenRelayServer;
             return s != null ? s.getListeningPort() : 0;
+        }
+
+        // Movie / series page Audio picker (src/utils/audioLang.js, AudioProbe.java).
+        // probeAudio answers via window.__rfAudioDone[id]("en,hi") — "" when nothing found.
+        @JavascriptInterface
+        public void probeAudio(String url, String id) {
+            runOnUiThread(() -> {
+                if (overlayVisible) return; // never alongside the real player
+                if (audioProbe == null) audioProbe = new AudioProbe(MainActivity.this, adBlocker);
+                audioProbe.start(url, csv -> {
+                    WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                    if (wv == null) return;
+                    String js = "(function(){var f=window.__rfAudioDone&&window.__rfAudioDone[" + JSONObject.quote(id)
+                        + "];if(f)f(" + JSONObject.quote(csv) + ");})();";
+                    wv.evaluateJavascript(js, null);
+                });
+            });
+        }
+
+        @JavascriptInterface
+        public void cancelAudioProbe() {
+            runOnUiThread(() -> { if (audioProbe != null) audioProbe.stop(); });
+        }
+
+        @JavascriptInterface
+        public void setAudioLang(String code) {
+            audioLang = code != null && code.matches("[a-z]{2}") ? code : "";
+        }
+
+        // Settings → Data backups (src/utils/dataTransfer.js, DataFiles.java).
+        @JavascriptInterface
+        public boolean isTv() {
+            return DataFiles.isTv(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public String saveDownload(String name, String text) {
+            return DataFiles.saveDownload(MainActivity.this, name, text);
+        }
+
+        // Async: answers via window.__rfFetchDone[id](ok, body).
+        @JavascriptInterface
+        public void fetchText(String url, String id) {
+            new Thread(() -> {
+                boolean ok;
+                String body;
+                try {
+                    body = DataFiles.fetchText(url);
+                    ok = true;
+                } catch (Exception e) {
+                    ok = false;
+                    body = e.getMessage() != null ? e.getMessage() : "Could not load that address.";
+                }
+                String js = "(function(){var f=window.__rfFetchDone&&window.__rfFetchDone[" + JSONObject.quote(id)
+                    + "];if(f)f(" + ok + "," + JSONObject.quote(body) + ");})();";
+                WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                if (wv != null) wv.post(() -> wv.evaluateJavascript(js, null));
+            }, "rf-fetch").start();
         }
     }
 
@@ -919,7 +1035,7 @@ public class MainActivity extends BridgeActivity {
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             WebViewCompat.addDocumentStartJavaScript(
-                overlayWebView, PLAYER_SCRIPT, Collections.singleton("*"));
+                overlayWebView, AudioProbe.AUDIO_HOOK + PLAYER_SCRIPT, Collections.singleton("*"));
             scriptInAllFrames = true;
         }
 
@@ -965,6 +1081,11 @@ public class MainActivity extends BridgeActivity {
         });
         overlayWebView.addJavascriptInterface(
             new RushFlixProgress(mainWebView), "RushFlixProgress");
+        // AudioProbe.AUDIO_HOOK: makes the picked audio language the stream's default.
+        overlayWebView.addJavascriptInterface(new Object() {
+            @JavascriptInterface public String wanted() { return audioLang; }
+            @JavascriptInterface public void found(String csv) { /* only the hidden probe needs the list */ }
+        }, "RushFlixAudio");
 
         // Phone: a tap on the player also counts as "someone's watching".
         overlayWebView.setOnTouchListener((view, ev) -> {
@@ -988,6 +1109,7 @@ public class MainActivity extends BridgeActivity {
     private void showPlayerOverlay(String url, double seekTo) {
         if (overlayWebView == null) return;
         Log.d(TAG, "showPlayerOverlay: " + url + " seekTo=" + seekTo);
+        if (audioProbe != null) audioProbe.stop(); // the hidden language check never runs alongside
         exitPointerMode();
         closeServerPanel();
         puzzleUp = false;
@@ -1253,6 +1375,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        if (audioProbe != null) audioProbe.stop();
         if (overlayWebView != null) {
             overlayWebView.destroy();
             overlayWebView = null;

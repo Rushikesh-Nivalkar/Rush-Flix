@@ -7,7 +7,6 @@ import SearchModal from "./components/SearchModal";
 import SetupScreen from "./components/SetupScreen";
 import ProfileSelectPage from "./pages/ProfileSelectPage";
 import { storage, secureStorage, STORAGE_KEYS, profileStorage } from "./utils/storage";
-import { applyAccentColor } from "./utils/appearance";
 import { tmdbFetch, setApiErrorHandlers } from "./utils/api";
 import { fetchAllCatalogues } from "./utils/jsonCatalogue";
 import { getLanSyncConfig, pullSync, schedulePush } from "./utils/lanSync";
@@ -62,7 +61,7 @@ export default function App() {
   const [changingKey, setChangingKey] = useState(false);
 
   // ── Navigation ────────────────────────────────────────────────────────────
-  const [page, setPage] = useState(() => storage.get(STORAGE_KEYS.START_PAGE) || "home");
+  const [page, setPage] = useState("home"); // always opens on Home (Start Page setting removed)
   const [liveCountry,  setLiveCountry]  = useState(() => storage.get(STORAGE_KEYS.LIVE_TV_COUNTRY)  || "");
   const [selected, setSelected] = useState(null);
   const [navStack, setNavStack] = useState([]);
@@ -163,14 +162,6 @@ export default function App() {
     storage.set(STORAGE_KEYS.FRIENDS_MEDIA, items);
   }, []);
 
-  // ── Library sort — per-profile, re-reads when profile switches ───────────
-  const [librarySort, setLibrarySort] = useState(
-    () => (pStore ?? storage).get(STORAGE_KEYS.LIBRARY_SORT) || "manual",
-  );
-  useEffect(() => {
-    setLibrarySort((pStore ?? storage).get(STORAGE_KEYS.LIBRARY_SORT) || "manual");
-  }, [pStore]);
-
   // ── Toast ─────────────────────────────────────────────────────────────────
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
@@ -243,14 +234,6 @@ export default function App() {
       });
     return () => controller.abort();
   }, [apiKey]);
-
-  // ── Apply appearance on startup ───────────────────────────────────────────
-  useEffect(() => {
-    const accent = storage.get(STORAGE_KEYS.ACCENT_COLOR) || "red";
-    applyAccentColor(accent);
-    const noAnim = !!storage.get(STORAGE_KEYS.REDUCE_ANIMATIONS);
-    document.body.classList.toggle("no-anim", noAnim);
-  }, []);
 
   // ── Startup update check (fire-and-forget, no setState, never blocks) ────────
   // Writes to localStorage only — no App re-render, safe during playback.
@@ -489,9 +472,7 @@ export default function App() {
 
   // ── History / progress ────────────────────────────────────────────────────
   const addHistory = useCallback((item) => {
-    if (!pStore) return;
-    const historyEnabled = (pStore ?? storage).get(STORAGE_KEYS.HISTORY_ENABLED);
-    if (historyEnabled === 0 || historyEnabled === false) return;
+    if (!pStore) return; // watch history is always recorded (setting removed)
     const entry = {
       id: item.id, title: item.title || item.name,
       poster_path: item.poster_path, media_type: getMediaType(item),
@@ -611,12 +592,9 @@ export default function App() {
     const orderedKeys = savedOrder
       ? savedOrder.filter((k) => saved[k])
       : Object.keys(saved);
-    const list = orderedKeys.map((k) => saved[k]).filter(Boolean);
-    if (librarySort === "title") return [...list].sort((a, b) => (a.title || "").localeCompare(b.title || ""));
-    if (librarySort === "rating") return [...list].sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0));
-    if (librarySort === "year") return [...list].sort((a, b) => (b.year || "").localeCompare(a.year || ""));
-    return list;
-  }, [saved, savedOrder, librarySort]);
+    // Always your own (custom) order — the Watchlist sort setting was removed.
+    return orderedKeys.map((k) => saved[k]).filter(Boolean);
+  }, [saved, savedOrder]);
 
   // ── Profile selection ─────────────────────────────────────────────────────
   function handleSelectProfile(profile) {
@@ -728,6 +706,7 @@ export default function App() {
             )}
             {page === "movie" && selected && (
               <MoviePage
+                key={`movie_${selected.id}`} // fresh state per movie (Watch in Order / More Like This)
                 item={selected}
                 apiKey={apiKey}
                 onSave={() => toggleSave(selected)}
@@ -747,8 +726,10 @@ export default function App() {
             )}
             {page === "tv" && selected && (
               <TVPage
+                key={`tv_${selected.id}`} // fresh state when Watch in Order opens another series
                 item={selected}
                 apiKey={apiKey}
+                onSelect={handleSelectResult}
                 onSave={() => toggleSave(selected)}
                 isSaved={isSaved(selected)}
                 onHistory={addHistory}

@@ -65,25 +65,10 @@ export const STORAGE_KEYS = {
   HISTORY: "history",
   SAVED: "saved",
   SAVED_ORDER: "savedOrder",
-  START_PAGE: "startPage",
   AGE_LIMIT: "ageLimit",
   RATING_COUNTRY: "ratingCountry",
-  WATCHED_THRESHOLD: "watchedThreshold",
   HOME_ROW_ORDER: "homeRowOrder",
   HOME_ROW_VISIBLE: "homeRowVisible",
-  INVIDIOUS_BASE: "invidiousBase",
-  SUBTITLE_ENABLED: "subtitleDownload",
-  SUBTITLE_LANG: "subtitleLang",
-  ACCENT_COLOR: "accentColor",
-  FONT_SIZE: "fontSize",
-  COMPACT_MODE: "compactMode",
-  REDUCE_ANIMATIONS: "reduceAnimations",
-  LIBRARY_SORT: "librarySort",
-  HISTORY_ENABLED: "historyEnabled",
-  INTRO_SKIP_MODE: "introSkipMode",
-  INTRO_SKIP_DURATION: "introSkipDuration",
-  SUBTITLE_SIZE: "subtitleSize",
-  SUBTITLE_POSITION: "subtitlePosition",
   EPISODE_RELEASE_CACHE: "episodeReleaseCache",
   // TV-specific
   TV_NAV_SOUND: "tvNavSound",
@@ -114,22 +99,6 @@ export const secureStorage = {
     else storage.remove(key);
   },
 };
-
-export function formatBytes(bytes) {
-  if (bytes == null) return "…";
-  if (bytes === 0) return "0 B";
-  if (bytes < 1024) return bytes + " B";
-  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
-  if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + " MB";
-  return (bytes / 1073741824).toFixed(2) + " GB";
-}
-
-export async function clearAppCaches() {
-  localStorage.removeItem("rushflix_anilistCache");
-  localStorage.removeItem("rushflix_episodeGroupCache");
-  localStorage.removeItem("rushflix_aniskipCache");
-  localStorage.removeItem("rushflix_trendingCache");
-}
 
 export const getApiKey = () => storage.get(STORAGE_KEYS.API_KEY);
 

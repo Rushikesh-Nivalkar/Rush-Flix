@@ -33,7 +33,6 @@ const NEVER = [
   "themoviedb.org", "tmdb.org", "jsdelivr.net", "opensubtitles.org", "github.com",
   "githubusercontent.com", "iptv-org.github.io",
   "youtube-nocookie.com", "youtube.com", "ytimg.com", "googlevideo.com",
-  "inv.nadeko.net", "invidious.nerdvpn.de", "yewtu.be", "invidious.privacyredirect.com",
 ];
 
 const clean = (text) => text.split(/\r?\n/)

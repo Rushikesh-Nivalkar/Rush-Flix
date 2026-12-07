@@ -17,36 +17,6 @@ const SETUP_CONFIG = {
     inputRows: 5,
     inputFont: "monospace",
   },
-  wyzie: {
-    title: "Add Wyzie API Key",
-    hint: (
-      <>
-        Go to{" "}
-        <a href="https://sub.wyzie.io" style={{ color: "#e50914" }} target="_blank" rel="noreferrer">
-          sub.wyzie.io
-        </a>{" "}
-        and claim a free key (no account needed). Paste the key below.
-      </>
-    ),
-    placeholder: "wyzie-…",
-    inputRows: 2,
-    inputFont: "system-ui, sans-serif",
-  },
-  subdl: {
-    title: "Add SubDL API Key",
-    hint: (
-      <>
-        Register at{" "}
-        <a href="https://subdl.com/settings" style={{ color: "#e50914" }} target="_blank" rel="noreferrer">
-          subdl.com → Settings
-        </a>{" "}
-        and copy your API key. Paste it below.
-      </>
-    ),
-    placeholder: "SubDL API key…",
-    inputRows: 2,
-    inputFont: "system-ui, sans-serif",
-  },
 };
 
 export default function PhoneSetupPage() {

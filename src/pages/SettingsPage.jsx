@@ -2,13 +2,12 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import {
   storage,
   STORAGE_KEYS,
-  secureStorage,
-  clearAppCaches,
   getCurrentPStore,
 } from "../utils/storage";
-import { ACCENT_PRESETS, applyAccentColor } from "../utils/appearance";
-import { SUBTITLE_LANGUAGES } from "../utils/subtitles";
-import { DEFAULT_INVIDIOUS_BASE } from "../components/TrailerModal";
+import {
+  deviceKind, todayStamp, saveJsonFile, readJsonFile, fetchJsonFromUrl,
+  makeBackup, restoreBackupData, normalizeWatchlist,
+} from "../utils/dataTransfer";
 import { RATING_COUNTRIES } from "../utils/ageRating";
 import { WarningIcon } from "../components/Icons";
 import UpdateDialog from "../components/UpdateDialog";
@@ -17,8 +16,6 @@ import {
   HOME_ROWS,
   loadHomeLayout,
 } from "../utils/homeLayout";
-import { formatBytes } from "../utils/storage";
-import ApiKeyQRModal from "../components/ApiKeyQRModal";
 import FeedbackSection from "../components/FeedbackSection";
 const COUNTRIES_API = "https://iptv-org.github.io/api/countries.json";
 
@@ -191,8 +188,6 @@ function SettingsSelect({ value, onChange, options, style }) {
   );
 }
 
-// ── Start page config ─────────────────────────────────────────────────────────
-
 // Age limit options: null = none, or specific ages
 const AGE_LIMIT_OPTIONS = [
   { value: "", label: "No restriction" },
@@ -306,105 +301,6 @@ function ResetConfirmDialog({ onConfirm, onCancel }) {
   );
 }
 
-// ── Generic Confirm Dialog ───────────────────────────────────────────────────
-function ConfirmDialog({
-  title,
-  description,
-  confirmLabel = "Confirm",
-  onConfirm,
-  onCancel,
-}) {
-  return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 1000,
-        background: "rgba(0,0,0,0.75)",
-        backdropFilter: "blur(6px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <div
-        style={{
-          background: "var(--surface)",
-          border: "1px solid var(--border)",
-          borderRadius: 12,
-          padding: "36px 40px",
-          maxWidth: 460,
-          width: "90%",
-          boxShadow: "0 24px 64px rgba(0,0,0,0.6)",
-        }}
-      >
-        <div
-          style={{
-            width: 52,
-            height: 52,
-            borderRadius: "50%",
-            background: "rgba(229,9,20,0.12)",
-            border: "1px solid rgba(229,9,20,0.3)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            marginBottom: 20,
-          }}
-        >
-          <WarningIcon size={24} />
-        </div>
-        <div
-          style={{
-            fontFamily: "var(--font-display)",
-            fontSize: 22,
-            letterSpacing: 1,
-            marginBottom: 10,
-          }}
-        >
-          {title}
-        </div>
-        <div
-          style={{
-            fontSize: 13,
-            color: "var(--text2)",
-            lineHeight: 1.7,
-            marginBottom: 28,
-          }}
-        >
-          {description}
-          <br />
-          <br />
-          <span style={{ color: "var(--red)" }}>
-            This action cannot be undone.
-          </span>
-        </div>
-        <div style={{ display: "flex", gap: 12 }}>
-          <button
-            className="btn btn-ghost"
-            style={{ flex: 1 }}
-            onClick={onCancel}
-          >
-            Cancel
-          </button>
-          <button
-            className="btn"
-            style={{
-              flex: 1,
-              background: "var(--red)",
-              color: "#fff",
-              border: "none",
-              fontWeight: 600,
-            }}
-            onClick={onConfirm}
-          >
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ── Toggle Switch ─────────────────────────────────────────────────────────────
 function Toggle({ value, onChange, title }) {
   return (
@@ -437,127 +333,6 @@ function Toggle({ value, onChange, title }) {
         }}
       />
     </button>
-  );
-}
-
-// ── Status Badge ──────────────────────────────────────────────────────────────
-function StatusBadge({ status }) {
-  if (!status) return null;
-  const isError = status.startsWith("✕");
-  return (
-    <div
-      style={{
-        marginTop: 10,
-        fontSize: 13,
-        fontWeight: 500,
-        color: isError ? "var(--red)" : "#48c774",
-      }}
-    >
-      {status}
-    </div>
-  );
-}
-
-// ── Clean Row ─────────────────────────────────────────────────────────────────
-function CleanRow({
-  title,
-  description,
-  buttonLabel,
-  onAction,
-  danger,
-  sizeLabel,
-}) {
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState(null);
-  const [hovered, setHovered] = useState(false);
-
-  const handle = async () => {
-    setBusy(true);
-    setStatus(null);
-    try {
-      const result = await onAction();
-      if (result?.cancelled) {
-        // User dismissed the confirm dialog
-        return;
-      }
-      setStatus(result?.msg || "✓ Done");
-      setTimeout(() => setStatus(null), 4000);
-    } catch (e) {
-      setStatus("✕ " + (e.message || "Something went wrong"));
-      setTimeout(() => setStatus(null), 4000);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "flex-start",
-        justifyContent: "space-between",
-        gap: 24,
-      }}
-    >
-      <div style={{ flex: 1 }}>
-        <div
-          style={{
-            fontSize: 15,
-            fontWeight: 600,
-            color: "var(--text)",
-            marginBottom: 4,
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          {title}
-          {sizeLabel && (
-            <span
-              style={{
-                fontSize: 13,
-                fontWeight: 600,
-                color: "var(--text2)",
-                background: "var(--surface2)",
-                border: "1px solid var(--border)",
-                borderRadius: 6,
-                padding: "3px 10px",
-                letterSpacing: 0.2,
-                fontVariantNumeric: "tabular-nums",
-              }}
-            >
-              {sizeLabel}
-            </span>
-          )}
-        </div>
-        <div style={{ fontSize: 13, color: "var(--text3)", lineHeight: 1.6 }}>
-          {description}
-        </div>
-        <StatusBadge status={status} />
-      </div>
-      <div style={{ flexShrink: 0, paddingTop: 2 }}>
-        <button
-          className="btn btn-ghost"
-          disabled={busy}
-          onClick={handle}
-          onMouseEnter={() => setHovered(true)}
-          onMouseLeave={() => setHovered(false)}
-          style={
-            danger
-              ? {
-                  color: hovered ? "#fff" : "var(--red)",
-                  background: hovered ? "rgba(229,9,20,0.85)" : "transparent",
-                  borderColor: hovered ? "transparent" : "rgba(229,9,20,0.35)",
-                  opacity: busy ? 0.5 : 1,
-                  transition: "all 0.2s",
-                }
-              : { opacity: busy ? 0.5 : 1 }
-          }
-        >
-          {busy ? "Working…" : buttonLabel}
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -801,252 +576,180 @@ function HomeLayoutSection() {
   );
 }
 
-// ── Backup & Restore ─────────────────────────────────────────────────────────
-function BackupRestoreSection({ onRestored }) {
-  const [restoreStatus, setRestoreStatus] = useState(null);
+// ── Backup files: Export / Import (phone, browser) or Restore from URL (TV) ──
+// Phones save to Downloads and import with the file picker. TVs can't save or
+// pick files, so they restore from an address (e.g. the file on a NAS web share).
+const DEVICE_KIND = deviceKind();
 
-  const handleExport = () => {
-    const backup = {
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      data: collectBackupData(),
-    };
-    const blob = new Blob([JSON.stringify(backup, null, 2)], {
-      type: "application/json",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `rushflix-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+function TransferControls({ fileName, makeFile, applyFile, exportLabel, importLabel, children }) {
+  const [status, setStatus] = useState(null); // { ok, msg }
+  const [busy, setBusy] = useState(false);
+  const [url, setUrl] = useState("");
+  const show = (ok, msg, ms = 6000) => {
+    setStatus({ ok, msg });
+    if (ms) setTimeout(() => setStatus(null), ms);
+  };
+  const apply = (obj) => {
+    const msg = applyFile(obj);
+    show(true, msg, 0);
   };
 
-  const handleImport = (e) => {
+  const handleExport = async () => {
+    try {
+      const where = await saveJsonFile(`${fileName}-${todayStamp()}.json`, makeFile());
+      show(true, `✓ Saved to ${where}`);
+    } catch (e) {
+      show(false, "✕ " + (e.message || "Could not save the file."));
+    }
+  };
+  const handleFile = async (e) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        const backup = JSON.parse(ev.target.result);
-        if (!backup?.data)
-          throw new Error("Invalid backup file, missing data field.");
-        restoreBackupData(backup.data);
-        setRestoreStatus("✓ Backup restored: reloading…");
-        setTimeout(() => window.location.reload(), 1200);
-        onRestored?.();
-      } catch (err) {
-        setRestoreStatus("✕ " + (err.message || "Could not read backup file."));
-        setTimeout(() => setRestoreStatus(null), 4000);
-      }
-    };
-    reader.readAsText(file);
-    // Reset input so same file can be re-selected
     e.target.value = "";
+    if (!file) return;
+    try { apply(await readJsonFile(file)); } catch (err) { show(false, "✕ " + err.message); }
+  };
+  const handleUrl = async () => {
+    setBusy(true);
+    try { apply(await fetchJsonFromUrl(url)); } catch (err) { show(false, "✕ " + err.message); }
+    setBusy(false);
   };
 
+  return (
+    <>
+      {DEVICE_KIND === "tv" ? (
+        <>
+          <div style={{ fontSize: 12, color: "var(--text3)", marginBottom: 6 }}>
+            Make the file on your phone, put it somewhere this TV can reach (for example your NAS web share), then enter its address.
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <input
+              className="apikey-input"
+              style={{ flex: 1, maxWidth: 480, marginBottom: 0 }}
+              type="url"
+              placeholder="http://192.168.1.x/rushflix-backup.json"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+            />
+            <button className="btn btn-primary" onClick={handleUrl} disabled={busy || !url.trim()}>
+              {busy ? "Loading…" : importLabel}
+            </button>
+          </div>
+        </>
+      ) : (
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+          <button className="btn btn-primary" onClick={handleExport}>⬆ {exportLabel}</button>
+          <label className="btn btn-ghost" style={{ cursor: "pointer" }}>
+            ⬇ {importLabel}
+            <input type="file" accept=".json,application/json" onChange={handleFile} style={{ display: "none" }} />
+          </label>
+        </div>
+      )}
+      {children}
+      {status && (
+        <div style={{ marginTop: 10, fontSize: 13, fontWeight: 500, color: status.ok ? "#48c774" : "var(--red)" }}>
+          {status.msg}
+        </div>
+      )}
+    </>
+  );
+}
+
+const reloadSoon = () => setTimeout(() => window.location.reload(), 1500);
+
+function BackupRestoreSection() {
   return (
     <div style={{ marginBottom: 40 }}>
       <div className="settings-section-title">Backup &amp; Restore</div>
-      <div
-        style={{
-          fontSize: 13,
-          color: "var(--text3)",
-          marginBottom: 20,
-          lineHeight: 1.6,
-        }}
-      >
-        Export your watchlist, watch history, progress, and all settings to a
-        JSON file. Import it later to restore everything, useful before
-        reinstalling or switching devices.
+      <div style={{ fontSize: 13, color: "var(--text3)", marginBottom: 16, lineHeight: 1.6 }}>
+        Everything on this device in one file: profiles, watchlists, watch history, progress and settings
+        (not your TMDB token). Restoring replaces this device&apos;s data with the backup.
       </div>
-      <div
-        style={{
-          display: "flex",
-          gap: 12,
-          flexWrap: "wrap",
-          alignItems: "center",
+      <TransferControls
+        fileName="rushflix-backup"
+        exportLabel="Export Backup"
+        importLabel={DEVICE_KIND === "tv" ? "Restore" : "Import Backup"}
+        makeFile={makeBackup}
+        applyFile={(file) => {
+          if (file?.kind && file.kind !== "backup") throw new Error("That's not a full backup file.");
+          restoreBackupData(file?.data);
+          reloadSoon();
+          return "✓ Backup restored — reloading…";
         }}
-      >
-        <button className="btn btn-primary" onClick={handleExport}>
-          ⬆ Export Backup
-        </button>
-        <label
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "9px 18px",
-            background: "var(--surface2)",
-            border: "1px solid var(--border)",
-            borderRadius: 8,
-            fontSize: 14,
-            fontWeight: 600,
-            color: "var(--text)",
-            cursor: "pointer",
-            transition: "background 0.15s",
-          }}
-          onMouseEnter={(e) =>
-            (e.currentTarget.style.background = "var(--surface)")
-          }
-          onMouseLeave={(e) =>
-            (e.currentTarget.style.background = "var(--surface2)")
-          }
-        >
-          ⬇ Import Backup
-          <input
-            type="file"
-            accept=".json,application/json"
-            onChange={handleImport}
-            style={{ display: "none" }}
-          />
-        </label>
-        {restoreStatus && (
-          <span
-            style={{
-              fontSize: 13,
-              fontWeight: 500,
-              color: restoreStatus.startsWith("✕") ? "var(--red)" : "#48c774",
-            }}
-          >
-            {restoreStatus}
-          </span>
-        )}
-      </div>
+      />
     </div>
   );
 }
 
-// ── Watchlist Export/Import ───────────────────────────────────────────────────
 function WatchlistExportSection() {
-  const [importStatus, setImportStatus] = useState(null);
-
-  const handleExport = () => {
-    // The watchlist is saved per profile (App.jsx: pStore "saved").
-    const pStore = getCurrentPStore();
-    const watchlist = pStore.get(STORAGE_KEYS.SAVED) || [];
-    const payload = { version: 1, exportedAt: new Date().toISOString(), watchlist };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `rushflix-watchlist-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleImport = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        const data = JSON.parse(ev.target.result);
-        if (!Array.isArray(data?.watchlist)) throw new Error("Invalid watchlist file.");
-        storage.set(STORAGE_KEYS.SAVED, data.watchlist);
-        setImportStatus("✓ Watchlist imported — reload to see changes.");
-        setTimeout(() => setImportStatus(null), 4000);
-      } catch (err) {
-        setImportStatus("✕ " + (err.message || "Could not read file."));
-        setTimeout(() => setImportStatus(null), 4000);
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = "";
-  };
-
   return (
     <div style={{ marginBottom: 40 }}>
-      <div className="settings-section-title">Watchlist Export</div>
+      <div className="settings-section-title">Watchlist</div>
       <div style={{ fontSize: 13, color: "var(--text3)", marginBottom: 16, lineHeight: 1.6 }}>
-        Export just your watchlist as a standalone JSON file. Import it on another device or after reinstalling.
+        Just this profile&apos;s watchlist. Importing replaces this profile&apos;s watchlist.
       </div>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-        <button className="btn btn-primary" onClick={handleExport}>⬆ Export Watchlist</button>
-        <label
-          className="btn btn-ghost"
-          style={{ cursor: "pointer" }}
-        >
-          ⬇ Import Watchlist
-          <input type="file" accept=".json,application/json" onChange={handleImport} style={{ display: "none" }} />
-        </label>
-        {importStatus && (
-          <span style={{ fontSize: 13, fontWeight: 500, color: importStatus.startsWith("✕") ? "var(--red)" : "#48c774" }}>
-            {importStatus}
-          </span>
-        )}
-      </div>
+      <TransferControls
+        fileName="rushflix-watchlist"
+        exportLabel="Export Watchlist"
+        importLabel={DEVICE_KIND === "tv" ? "Restore" : "Import Watchlist"}
+        makeFile={() => {
+          // The watchlist is saved per profile (App.jsx: pStore "saved" + "savedOrder").
+          const pStore = getCurrentPStore();
+          return {
+            app: "rush-flix", kind: "watchlist", version: 2, exportedAt: new Date().toISOString(),
+            watchlist: pStore.get(STORAGE_KEYS.SAVED) || {},
+            order: pStore.get(STORAGE_KEYS.SAVED_ORDER) || [],
+          };
+        }}
+        applyFile={(file) => {
+          const { saved, order } = normalizeWatchlist(file);
+          const pStore = getCurrentPStore();
+          pStore.set(STORAGE_KEYS.SAVED, saved);
+          pStore.set(STORAGE_KEYS.SAVED_ORDER, order);
+          reloadSoon();
+          return `✓ Watchlist imported (${order.length}) — reloading…`;
+        }}
+      />
     </div>
   );
 }
 
-// ── Personal Media Export/Import ──────────────────────────────────────────────
 function PersonalMediaExportSection() {
-  const [importStatus, setImportStatus] = useState(null);
   const [mergeMode, setMergeMode] = useState(true);
-
-  const handleExport = () => {
-    const items = storage.get(STORAGE_KEYS.PERSONAL_MEDIA) || [];
-    const payload = { version: 1, exportedAt: new Date().toISOString(), personalMedia: items };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `rushflix-personal-media-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleImport = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        const data = JSON.parse(ev.target.result);
-        if (!Array.isArray(data?.personalMedia)) throw new Error("Invalid personal media file.");
-        if (mergeMode) {
-          const existing = storage.get(STORAGE_KEYS.PERSONAL_MEDIA) || [];
-          const existingIds = new Set(existing.map((i) => i.id));
-          const merged = [...existing, ...data.personalMedia.filter((i) => !existingIds.has(i.id))];
-          storage.set(STORAGE_KEYS.PERSONAL_MEDIA, merged);
-          setImportStatus(`✓ Merged ${data.personalMedia.length} item(s) — reload to see changes.`);
-        } else {
-          storage.set(STORAGE_KEYS.PERSONAL_MEDIA, data.personalMedia);
-          setImportStatus(`✓ Replaced with ${data.personalMedia.length} item(s) — reload to see changes.`);
-        }
-        setTimeout(() => setImportStatus(null), 5000);
-      } catch (err) {
-        setImportStatus("✕ " + (err.message || "Could not read file."));
-        setTimeout(() => setImportStatus(null), 4000);
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = "";
-  };
-
   return (
     <div style={{ marginBottom: 40 }}>
-      <div className="settings-section-title">Personal Media Export</div>
+      <div className="settings-section-title">Personal Media</div>
       <div style={{ fontSize: 13, color: "var(--text3)", marginBottom: 16, lineHeight: 1.6 }}>
-        Export your personal media library as a standalone file. Import it on another device — merge adds new items, replace overwrites entirely.
+        The titles you added yourself in Sources. Merge adds new items; replace overwrites the list.
       </div>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-        <button className="btn btn-primary" onClick={handleExport}>⬆ Export Personal Media</button>
-        <label className="btn btn-ghost" style={{ cursor: "pointer" }}>
-          ⬇ Import Personal Media
-          <input type="file" accept=".json,application/json" onChange={handleImport} style={{ display: "none" }} />
-        </label>
-      </div>
-      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, color: "var(--text3)", cursor: "pointer" }}>
-        <input type="checkbox" checked={mergeMode} onChange={(e) => setMergeMode(e.target.checked)} />
-        Merge on import (uncheck to replace)
-      </label>
-      {importStatus && (
-        <span style={{ display: "block", marginTop: 8, fontSize: 13, fontWeight: 500, color: importStatus.startsWith("✕") ? "var(--red)" : "#48c774" }}>
-          {importStatus}
-        </span>
-      )}
+      <TransferControls
+        fileName="rushflix-personal-media"
+        exportLabel="Export Personal Media"
+        importLabel={DEVICE_KIND === "tv" ? "Restore" : "Import Personal Media"}
+        makeFile={() => ({
+          app: "rush-flix", kind: "personalMedia", version: 1, exportedAt: new Date().toISOString(),
+          personalMedia: storage.get(STORAGE_KEYS.PERSONAL_MEDIA) || [],
+        })}
+        applyFile={(file) => {
+          if (!Array.isArray(file?.personalMedia)) throw new Error("That file isn't a Rush Flix personal media file.");
+          const incoming = file.personalMedia;
+          if (mergeMode) {
+            const existing = storage.get(STORAGE_KEYS.PERSONAL_MEDIA) || [];
+            const ids = new Set(existing.map((i) => i.id));
+            storage.set(STORAGE_KEYS.PERSONAL_MEDIA, [...existing, ...incoming.filter((i) => !ids.has(i.id))]);
+          } else {
+            storage.set(STORAGE_KEYS.PERSONAL_MEDIA, incoming);
+          }
+          reloadSoon();
+          return `✓ ${mergeMode ? "Merged" : "Replaced with"} ${incoming.length} item(s) — reloading…`;
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 12 }}>
+          <Toggle value={mergeMode} onChange={setMergeMode} />
+          <span style={{ fontSize: 13, color: "var(--text3)" }}>
+            {mergeMode ? "Merge on import" : "Replace on import"}
+          </span>
+        </div>
+      </TransferControls>
     </div>
   );
 }
@@ -1129,768 +832,6 @@ function LanSyncSection() {
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
         <button className="btn btn-primary" onClick={handleSave}>Save</button>
         {saved && <span style={{ fontSize: 13, color: "#48c774" }}>✓ Saved</span>}
-      </div>
-    </div>
-  );
-}
-
-// ── Config Export/Import ──────────────────────────────────────────────────────
-const CONFIG_KEYS_GLOBAL = [
-  STORAGE_KEYS.ACCENT_COLOR, STORAGE_KEYS.FONT_SIZE, STORAGE_KEYS.COMPACT_MODE,
-  STORAGE_KEYS.REDUCE_ANIMATIONS, STORAGE_KEYS.HOME_ROW_ORDER, STORAGE_KEYS.HOME_ROW_VISIBLE,
-  STORAGE_KEYS.INVIDIOUS_BASE,
-];
-const CONFIG_KEYS_PROFILE = [
-  STORAGE_KEYS.SUBTITLE_ENABLED, STORAGE_KEYS.SUBTITLE_LANG, STORAGE_KEYS.SUBTITLE_SIZE,
-  STORAGE_KEYS.SUBTITLE_POSITION, STORAGE_KEYS.INTRO_SKIP_MODE, STORAGE_KEYS.INTRO_SKIP_DURATION, STORAGE_KEYS.WATCHED_THRESHOLD,
-  STORAGE_KEYS.LIBRARY_SORT, STORAGE_KEYS.HISTORY_ENABLED, STORAGE_KEYS.AGE_LIMIT,
-  STORAGE_KEYS.RATING_COUNTRY, STORAGE_KEYS.START_PAGE,
-];
-
-function ConfigExportSection() {
-  const [importStatus, setImportStatus] = useState(null);
-
-  const handleExport = () => {
-    const globalConfig = {};
-    CONFIG_KEYS_GLOBAL.forEach((k) => { const v = storage.get(k); if (v !== null) globalConfig[k] = v; });
-    const profileConfig = {};
-    const pStore = getCurrentPStore();
-    CONFIG_KEYS_PROFILE.forEach((k) => { const v = pStore.get(k); if (v !== null) profileConfig[k] = v; });
-    const payload = { version: 1, exportedAt: new Date().toISOString(), globalConfig, profileConfig };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `rushflix-config-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleImport = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      try {
-        const data = JSON.parse(ev.target.result);
-        if (!data?.globalConfig && !data?.profileConfig) throw new Error("Invalid config file.");
-        if (data.globalConfig) {
-          Object.entries(data.globalConfig).forEach(([k, v]) => storage.set(k, v));
-        }
-        if (data.profileConfig) {
-          const pStore = getCurrentPStore();
-          Object.entries(data.profileConfig).forEach(([k, v]) => pStore.set(k, v));
-        }
-        setImportStatus("✓ Config applied — reload to see all changes.");
-        setTimeout(() => setImportStatus(null), 5000);
-      } catch (err) {
-        setImportStatus("✕ " + (err.message || "Could not read file."));
-        setTimeout(() => setImportStatus(null), 4000);
-      }
-    };
-    reader.readAsText(file);
-    e.target.value = "";
-  };
-
-  return (
-    <div style={{ marginBottom: 40 }}>
-      <div className="settings-section-title">Config Export</div>
-      <div style={{ fontSize: 13, color: "var(--text3)", marginBottom: 16, lineHeight: 1.6 }}>
-        Export only UI preferences and settings — no watchlist or watch history. Use this to apply the same setup across devices.
-      </div>
-      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-        <button className="btn btn-primary" onClick={handleExport}>⬆ Export Config</button>
-        <label className="btn btn-ghost" style={{ cursor: "pointer" }}>
-          ⬇ Import Config
-          <input type="file" accept=".json,application/json" onChange={handleImport} style={{ display: "none" }} />
-        </label>
-        {importStatus && (
-          <span style={{ fontSize: 13, fontWeight: 500, color: importStatus.startsWith("✕") ? "var(--red)" : "#48c774" }}>
-            {importStatus}
-          </span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ── Start Page Section ────────────────────────────────────────────────────────
-// ── Appearance Section ────────────────────────────────────────────────────────
-function AppearanceSection() {
-  const [accent, setAccent] = useState(
-    () => storage.get(STORAGE_KEYS.ACCENT_COLOR) || "red",
-  );
-  const [fontSize, setFontSize] = useState(
-    () => storage.get(STORAGE_KEYS.FONT_SIZE) || "normal",
-  );
-  const [compact, setCompact] = useState(
-    () => !!storage.get(STORAGE_KEYS.COMPACT_MODE),
-  );
-  const [noAnim, setNoAnim] = useState(
-    () => !!storage.get(STORAGE_KEYS.REDUCE_ANIMATIONS),
-  );
-  const [saved, setSaved] = useState(false);
-
-  const handleSave = () => {
-    storage.set(STORAGE_KEYS.ACCENT_COLOR, accent);
-    storage.set(STORAGE_KEYS.FONT_SIZE, fontSize);
-    storage.set(STORAGE_KEYS.COMPACT_MODE, compact ? 1 : 0);
-    storage.set(STORAGE_KEYS.REDUCE_ANIMATIONS, noAnim ? 1 : 0);
-    // Apply immediately
-    applyAccentColor(accent);
-    document.body.classList.toggle("compact-mode", compact);
-    document.body.classList.toggle("no-anim", noAnim);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  };
-
-  return (
-    <div style={{ marginBottom: 40 }}>
-      <div className="settings-section-title">Appearance</div>
-
-      {/* Accent Colour */}
-      <div style={{ marginBottom: 24 }}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: "var(--text2)",
-            marginBottom: 10,
-          }}
-        >
-          Accent Colour
-        </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          {ACCENT_PRESETS.map((p) => (
-            <button
-              key={p.id}
-              onClick={() => setAccent(p.id)}
-              title={p.label}
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: "50%",
-                background: p.color,
-                border:
-                  accent === p.id
-                    ? `3px solid var(--text)`
-                    : "3px solid transparent",
-                outline: accent === p.id ? `2px solid ${p.color}` : "none",
-                outlineOffset: 2,
-                cursor: "pointer",
-                transition: "transform 0.15s",
-                transform: accent === p.id ? "scale(1.15)" : "scale(1)",
-                flexShrink: 0,
-              }}
-            />
-          ))}
-        </div>
-        <div style={{ fontSize: 12, color: "var(--text3)", marginTop: 8 }}>
-          {ACCENT_PRESETS.find((p) => p.id === accent)?.label}, applied to
-          buttons, highlights, and indicators.
-        </div>
-      </div>
-
-      {/* Font Size */}
-      <div style={{ marginBottom: 24 }}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: "var(--text2)",
-            marginBottom: 10,
-          }}
-        >
-          Font Size
-        </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          {[
-            { id: "sm", label: "Small" },
-            { id: "normal", label: "Normal" },
-            { id: "lg", label: "Large" },
-          ].map((o) => (
-            <button
-              key={o.id}
-              onClick={() => setFontSize(o.id)}
-              className={
-                fontSize === o.id ? "btn btn-primary" : "btn btn-ghost"
-              }
-              style={{
-                padding: "7px 18px",
-                fontSize: o.id === "sm" ? 12 : o.id === "lg" ? 16 : 14,
-              }}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Toggles */}
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 16,
-          marginBottom: 24,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <Toggle value={compact} onChange={setCompact} />
-          <div>
-            <div
-              style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}
-            >
-              Compact card grid
-            </div>
-            <div style={{ fontSize: 12, color: "var(--text3)", marginTop: 2 }}>
-              Shows more titles per row by reducing card size.
-            </div>
-          </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <Toggle value={noAnim} onChange={setNoAnim} />
-          <div>
-            <div
-              style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}
-            >
-              Reduce animations
-            </div>
-            <div style={{ fontSize: 12, color: "var(--text3)", marginTop: 2 }}>
-              Disables transitions and hover effects throughout the app.
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <button className="btn btn-primary" onClick={handleSave}>
-          Save
-        </button>
-        {saved && (
-          <span style={{ fontSize: 13, color: "#48c774" }}>✓ Saved</span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ── Library & Privacy Section ─────────────────────────────────────────────────
-function LibraryPrivacySection() {
-  const [sort, setSort] = useState(
-    () => getCurrentPStore().get(STORAGE_KEYS.LIBRARY_SORT) || "manual",
-  );
-  const [historyEnabled, setHistoryEnabled] = useState(() => {
-    const v = getCurrentPStore().get(STORAGE_KEYS.HISTORY_ENABLED);
-    return v === 0 || v === false ? false : true;
-  });
-  const [saved, setSaved] = useState(false);
-
-  const handleSave = () => {
-    getCurrentPStore().set(STORAGE_KEYS.LIBRARY_SORT, sort);
-    getCurrentPStore().set(STORAGE_KEYS.HISTORY_ENABLED, historyEnabled ? 1 : 0);
-    window.dispatchEvent(
-      new CustomEvent("rushflix:library-sort-changed", { detail: sort }),
-    );
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  };
-
-  const SORT_OPTIONS = [
-    { value: "manual", label: "Custom order" },
-    { value: "title", label: "Title A-Z" },
-    { value: "rating", label: "Top rated" },
-    { value: "year", label: "Newest first" },
-  ];
-
-  return (
-    <div style={{ marginBottom: 40 }}>
-      <div className="settings-section-title">Library & Privacy</div>
-
-      {/* Watchlist Sort */}
-      <div style={{ marginBottom: 24 }}>
-        <div
-          style={{
-            fontSize: 13,
-            fontWeight: 600,
-            color: "var(--text2)",
-            marginBottom: 8,
-          }}
-        >
-          Watchlist sort order
-        </div>
-        <div
-          style={{
-            fontSize: 13,
-            color: "var(--text3)",
-            marginBottom: 12,
-            lineHeight: 1.6,
-          }}
-        >
-          How titles in your watchlist are sorted. "Custom order" keeps your
-          drag-and-drop arrangement.
-        </div>
-        <SettingsSelect
-          value={sort}
-          onChange={(v) => setSort(v)}
-          options={SORT_OPTIONS}
-        />
-      </div>
-
-      {/* Watch History Toggle */}
-      <div style={{ marginBottom: 24 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <Toggle value={historyEnabled} onChange={setHistoryEnabled} />
-          <div>
-            <div
-              style={{ fontSize: 14, fontWeight: 500, color: "var(--text)" }}
-            >
-              Record watch history
-            </div>
-            <div style={{ fontSize: 12, color: "var(--text3)", marginTop: 2 }}>
-              When off, nothing you watch will be added to history or "Continue
-              Watching".
-            </div>
-          </div>
-        </div>
-        {!historyEnabled && (
-          <div
-            style={{
-              marginTop: 12,
-              fontSize: 13,
-              color: "var(--red)",
-              background: "rgba(229,9,20,0.08)",
-              border: "1px solid rgba(229,9,20,0.2)",
-              borderRadius: 8,
-              padding: "10px 14px",
-            }}
-          >
-            ⚠ Watch history is disabled. Progress tracking and "Continue
-            Watching" will not work.
-          </div>
-        )}
-      </div>
-
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <button className="btn btn-primary" onClick={handleSave}>
-          Save
-        </button>
-        {saved && (
-          <span style={{ fontSize: 13, color: "#48c774" }}>✓ Saved</span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function StartPageSection() {
-  const [startPage, setStartPage] = useState(
-    () => storage.get(STORAGE_KEYS.START_PAGE) || "home",
-  );
-  const [saved, setSaved] = useState(false);
-
-  const handleSave = () => {
-    storage.set(STORAGE_KEYS.START_PAGE, startPage);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  };
-
-  return (
-    <div style={{ marginBottom: 40 }}>
-      <div className="settings-section-title">Start Page</div>
-      <div
-        style={{
-          fontSize: 13,
-          color: "var(--text3)",
-          marginBottom: 16,
-          lineHeight: 1.6,
-        }}
-      >
-        Choose which page opens when you launch Rush Flix.
-      </div>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-          flexWrap: "wrap",
-        }}
-      >
-        <SettingsSelect
-          value={startPage}
-          onChange={(v) => setStartPage(v)}
-          options={[
-            { value: "home", label: "🏠  Home" },
-            { value: "history", label: "🕐  Library / History" },
-            { value: "downloads", label: "⬇  Downloads" },
-            { value: "live",      label: "📺  Live TV" },
-          ]}
-        />
-        <button className="btn btn-primary" onClick={handleSave}>
-          Save
-        </button>
-        {saved && (
-          <span style={{ fontSize: 13, color: "#48c774" }}>✓ Saved</span>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ── Subtitle Settings ─────────────────────────────────────────────────────────
-function SubtitleSettingsSection() {
-  const [enabled, setEnabled] = useState(() => {
-    const v = getCurrentPStore().get(STORAGE_KEYS.SUBTITLE_ENABLED);
-    return v !== 0 && v !== "0";
-  });
-  const [lang, setLang] = useState(
-    () => getCurrentPStore().get(STORAGE_KEYS.SUBTITLE_LANG) || "en",
-  );
-  const [subdlApiKey, setSubdlApiKey] = useState("");
-  const [showSubdlKey, setShowSubdlKey] = useState(false);
-  const [apiKeyQRModal, setApiKeyQRModal] = useState(null); // { type, label } | null
-  const [wyzieApiKey, setWyzieApiKey] = useState("");
-  const [showWyzieKey, setShowWyzieKey] = useState(false);
-  const [wyzieCopied, setWyzieCopied] = useState(false);
-  const [saved, setSaved] = useState(false);
-
-  // Load keys from secure storage
-  useEffect(() => {
-    secureStorage.get(STORAGE_KEYS.SUBDL_API_KEY).then((val) => {
-      if (val) setSubdlApiKey(val);
-    });
-    secureStorage.get(STORAGE_KEYS.WYZIE_API_KEY).then((val) => {
-      if (val) setWyzieApiKey(val);
-    });
-  }, []);
-
-  const hasSubdlKey = subdlApiKey.trim().length > 0;
-  const hasWyzieKey = wyzieApiKey.trim().length > 0;
-
-  const handleWyzieCopy = () => {
-    navigator.clipboard.writeText(wyzieApiKey.trim()).then(() => {
-      setWyzieCopied(true);
-      setTimeout(() => setWyzieCopied(false), 1500);
-    });
-  };
-
-  const handleSave = () => {
-    getCurrentPStore().set(STORAGE_KEYS.SUBTITLE_ENABLED, enabled ? 1 : 0);
-    getCurrentPStore().set(STORAGE_KEYS.SUBTITLE_LANG, lang);
-    secureStorage.set(STORAGE_KEYS.SUBDL_API_KEY, subdlApiKey.trim());
-    secureStorage.set(STORAGE_KEYS.WYZIE_API_KEY, wyzieApiKey.trim());
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  };
-
-  return (
-    <div style={{ marginBottom: 40 }}>
-      <div className="settings-section-title">Subtitle Downloads</div>
-
-      {/* Source info */}
-      <div
-        style={{
-          fontSize: 13,
-          color: "var(--text3)",
-          marginBottom: 20,
-          lineHeight: 1.7,
-        }}
-      >
-        <span style={{ color: "var(--text)", fontWeight: 600 }}>
-          Wyzie Subs
-        </span>{" "}
-        is used by default and requires a free API key (no account needed).
-        Optionally add a{" "}
-        <span style={{ color: "var(--text)", fontWeight: 600 }}>
-          SubDL API key
-        </span>{" "}
-        (free), to use SubDL as the primary source instead.
-        {hasSubdlKey && (
-          <span
-            style={{
-              display: "inline-block",
-              marginLeft: 8,
-              fontSize: 11,
-              fontWeight: 700,
-              padding: "1px 7px",
-              borderRadius: 3,
-              background: "rgba(99,149,255,0.15)",
-              color: "#6395ff",
-              border: "1px solid rgba(99,149,255,0.3)",
-            }}
-          >
-            SubDL ACTIVE
-          </span>
-        )}
-      </div>
-
-      {/* Enable toggle */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 12,
-          marginBottom: 20,
-        }}
-      >
-        <Toggle value={enabled} onChange={setEnabled} />
-        <span
-          style={{
-            fontSize: 14,
-            color: enabled ? "var(--text)" : "var(--text3)",
-          }}
-        >
-          {enabled
-            ? "Auto-download subtitles when downloading videos"
-            : "Subtitle download disabled"}
-        </span>
-      </div>
-
-      {enabled && (
-        <>
-          {/* Default language */}
-          <div style={{ marginBottom: 16 }}>
-            <div
-              style={{ fontSize: 12, color: "var(--text3)", marginBottom: 6 }}
-            >
-              Default language
-            </div>
-            <SettingsSelect
-              value={lang}
-              onChange={(v) => setLang(v)}
-              options={SUBTITLE_LANGUAGES.map((l) => ({
-                value: l.code,
-                label: l.label,
-              }))}
-            />
-          </div>
-
-          {/* Wyzie API key */}
-          <div style={{ marginBottom: 20 }}>
-            <div
-              style={{ fontSize: 12, color: "var(--text3)", marginBottom: 6 }}
-            >
-              Wyzie API key{" "}
-              <span
-                style={{
-                  marginLeft: 8,
-                  fontSize: 10,
-                  fontWeight: 700,
-                  padding: "1px 5px",
-                  borderRadius: 3,
-                  background: hasWyzieKey
-                    ? "rgba(99,202,183,0.12)"
-                    : "rgba(255,180,80,0.12)",
-                  color: hasWyzieKey ? "#63cab7" : "#ffb450",
-                  border: `1px solid ${hasWyzieKey ? "rgba(99,202,183,0.25)" : "rgba(255,180,80,0.25)"}`,
-                }}
-              >
-                {hasWyzieKey ? "SET" : "REQUIRED"}
-              </span>
-            </div>
-            <div
-              style={{
-                fontSize: 12,
-                color: "var(--text3)",
-                marginBottom: 8,
-                lineHeight: 1.5,
-              }}
-            >
-              Required for Wyzie Subs. Claim a free key, no account needed.
-            </div>
-            <div
-              style={{
-                display: "flex",
-                gap: 8,
-                alignItems: "center",
-                flexWrap: "wrap",
-              }}
-            >
-              <input
-                className="apikey-input"
-                style={{ flex: 1, maxWidth: 340, marginBottom: 0 }}
-                type={showWyzieKey ? "text" : "password"}
-                placeholder="wyzie-..."
-                value={wyzieApiKey}
-                onChange={(e) => setWyzieApiKey(e.target.value)}
-              />
-              <button
-                className="btn btn-ghost"
-                style={{ padding: "6px 12px", fontSize: 12 }}
-                onClick={() => setShowWyzieKey((v) => !v)}
-              >
-                {showWyzieKey ? "Hide" : "Show"}
-              </button>
-              <button
-                className="btn btn-ghost"
-                style={{ padding: "6px 12px", fontSize: 12 }}
-                onClick={() => setApiKeyQRModal({ type: "wyzie", label: "Wyzie API Key" })}
-              >
-                📱 Set via QR
-              </button>
-              {hasWyzieKey && (
-                <button
-                  className="btn btn-ghost"
-                  style={{ padding: "6px 12px", fontSize: 12 }}
-                  onClick={handleWyzieCopy}
-                  title="Copy key"
-                >
-                  {wyzieCopied ? "Copied!" : "Copy"}
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* SubDL API key */}
-          <div style={{ marginBottom: 8 }}>
-            <div
-              style={{ fontSize: 12, color: "var(--text3)", marginBottom: 6 }}
-            >
-              SubDL API key{" "}
-              <span style={{ color: "var(--text3)", fontSize: 11 }}>
-                (free, register at subdl.com)
-              </span>
-              <span
-                style={{
-                  marginLeft: 8,
-                  fontSize: 10,
-                  fontWeight: 700,
-                  padding: "1px 5px",
-                  borderRadius: 3,
-                  background: "rgba(99,202,183,0.12)",
-                  color: "#63cab7",
-                  border: "1px solid rgba(99,202,183,0.25)",
-                }}
-              >
-                OPTIONAL
-              </span>
-            </div>
-            <div
-              style={{
-                fontSize: 12,
-                color: "var(--text3)",
-                marginBottom: 8,
-                lineHeight: 1.5,
-              }}
-            >
-              Leave empty to use{" "}
-              <strong style={{ color: "var(--text)" }}>Wyzie Subs</strong>{" "}
-              (default, requires Wyzie API key above). Add a SubDL key to switch
-              to SubDL as the primary source.
-            </div>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <input
-                className="apikey-input"
-                style={{ flex: 1, maxWidth: 400, marginBottom: 0 }}
-                type={showSubdlKey ? "text" : "password"}
-                placeholder="SubDL API key, leave empty to use Wyzie"
-                value={subdlApiKey}
-                onChange={(e) => setSubdlApiKey(e.target.value)}
-              />
-              <button
-                className="btn btn-ghost"
-                style={{ padding: "6px 12px", fontSize: 12 }}
-                onClick={() => setShowSubdlKey((v) => !v)}
-              >
-                {showSubdlKey ? "Hide" : "Show"}
-              </button>
-              <button
-                className="btn btn-ghost"
-                style={{ padding: "6px 12px", fontSize: 12 }}
-                onClick={() => setApiKeyQRModal({ type: "subdl", label: "SubDL API Key" })}
-              >
-                📱 Set via QR
-              </button>
-              {subdlApiKey.trim() && (
-                <button
-                  className="btn btn-ghost"
-                  style={{
-                    padding: "6px 12px",
-                    fontSize: 12,
-                    color: "var(--text3)",
-                  }}
-                  onClick={() => setSubdlApiKey("")}
-                  title="Clear key (revert to Wyzie)"
-                >
-                  Clear
-                </button>
-              )}
-            </div>
-          </div>
-        </>
-      )}
-
-      <div
-        style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 8 }}
-      >
-        <button className="btn btn-primary" onClick={handleSave}>
-          Save
-        </button>
-        {saved && (
-          <span style={{ fontSize: 13, color: "#4caf50" }}>✓ Saved</span>
-        )}
-      </div>
-
-      {apiKeyQRModal && (
-        <ApiKeyQRModal
-          setupType={apiKeyQRModal.type}
-          label={apiKeyQRModal.label}
-          onSave={(key) => {
-            if (apiKeyQRModal.type === "wyzie") setWyzieApiKey(key);
-            if (apiKeyQRModal.type === "subdl") setSubdlApiKey(key);
-            setApiKeyQRModal(null);
-          }}
-          onClose={() => setApiKeyQRModal(null)}
-        />
-      )}
-    </div>
-  );
-}
-
-// ── Subtitle Display Settings ─────────────────────────────────────────────────
-const SUBTITLE_SIZE_OPTIONS = [
-  { value: "small", label: "Small" },
-  { value: "medium", label: "Medium" },
-  { value: "large", label: "Large" },
-];
-
-const SUBTITLE_POSITION_OPTIONS = [
-  { value: "bottom", label: "Bottom (default)" },
-  { value: "top", label: "Top" },
-];
-
-function SubtitleDisplaySection() {
-  const [size, setSize] = useState(
-    () => getCurrentPStore().get(STORAGE_KEYS.SUBTITLE_SIZE) || "medium",
-  );
-  const [position, setPosition] = useState(
-    () => getCurrentPStore().get(STORAGE_KEYS.SUBTITLE_POSITION) || "bottom",
-  );
-  const [saved, setSaved] = useState(false);
-
-  const handleSave = () => {
-    getCurrentPStore().set(STORAGE_KEYS.SUBTITLE_SIZE, size);
-    getCurrentPStore().set(STORAGE_KEYS.SUBTITLE_POSITION, position);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  };
-
-  return (
-    <div style={{ marginBottom: 40 }}>
-      <div className="settings-section-title">Subtitle Display</div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 16, maxWidth: 400 }}>
-        <div>
-          <div style={{ fontSize: 12, color: "var(--text3)", marginBottom: 6 }}>Text size</div>
-          <SettingsSelect value={size} onChange={setSize} options={SUBTITLE_SIZE_OPTIONS} />
-        </div>
-        <div>
-          <div style={{ fontSize: 12, color: "var(--text3)", marginBottom: 6 }}>Position</div>
-          <SettingsSelect value={position} onChange={setPosition} options={SUBTITLE_POSITION_OPTIONS} />
-        </div>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 16 }}>
-        <button className="btn btn-primary" onClick={handleSave}>Save</button>
-        {saved && <span style={{ fontSize: 13, color: "#4caf50" }}>✓ Saved</span>}
       </div>
     </div>
   );
@@ -2010,21 +951,20 @@ function LiveTvSettingsSection() {
   );
 }
 
+// The first tab (id "playback", kept for old links) now holds App version, TMDB
+// token and Content filters — its playback settings were removed, so it's
+// labelled "General". Subtitles and Library tabs were removed too.
 const TV_TABS = [
-  { id: "playback",  label: "Playback",  icon: "▶",  sections: ["updates", "content", "playback"] },
-  { id: "subtitles", label: "Subtitles", icon: "CC", sections: ["subtitles"] },
+  { id: "playback",  label: "General",   icon: "⚙",  sections: ["updates", "content"] },
   { id: "interface", label: "Interface", icon: "✦",  sections: ["interface"] },
-  { id: "library",   label: "Library",   icon: "📚", sections: ["library"] },
   { id: "data",      label: "Data",      icon: "🗄", sections: ["backup", "storage"] },
   { id: "live-tv",   label: "Live TV",   icon: "📺", sections: ["live-tv"] },
   { id: "feedback",  label: "Feedback",  icon: "💬", sections: ["feedback"] },
 ];
 
 const TV_TAB_OF = {
-  updates: "playback", content: "playback", playback: "playback",
-  subtitles: "subtitles",
+  updates: "playback", content: "playback",
   interface: "interface",
-  library: "library",
   backup: "data", storage: "data",
   "live-tv": "live-tv",
   feedback: "feedback",
@@ -2045,19 +985,8 @@ export default function SettingsPage({
   );
   const navZoneRef = useRef("sidebar"); // "sidebar" | "panel" — ref avoids effect re-registration
   const sidebarRef = useRef(null);
-  const [watchedThreshold, setWatchedThreshold] = useState(
-    () => getCurrentPStore().get(STORAGE_KEYS.WATCHED_THRESHOLD) ?? 20,
-  );
-  const [introSkipMode, setIntroSkipMode] = useState(
-    () => getCurrentPStore().get(STORAGE_KEYS.INTRO_SKIP_MODE) || "off",
-  );
-  const [introSkipDuration, setIntroSkipDuration] = useState(
-    () => getCurrentPStore().get(STORAGE_KEYS.INTRO_SKIP_DURATION) ?? 90,
-  );
-  const [saved, setSaved] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [resetHovered, setResetHovered] = useState(false);
-  const [showProgressConfirm, setShowProgressConfirm] = useState(false);
 
   // Ref for find-in-page search scope
   const contentRef = useRef(null);
@@ -2166,96 +1095,6 @@ export default function SettingsPage({
     setTimeout(() => setAgeSaved(false), 2000);
   };
 
-  // Invidious
-  const [invidiousBase, setInvidiousBase] = useState(
-    () => storage.get(STORAGE_KEYS.INVIDIOUS_BASE) || DEFAULT_INVIDIOUS_BASE,
-  );
-  const [invidiousStatus, setInvidiousStatus] = useState(null); // null | { ok: bool, msg: string }
-  const [invidiousChecking, setInvidiousChecking] = useState(false);
-  const [invidiousSaved, setInvidiousSaved] = useState(false);
-
-  const checkInvidious = async (baseUrl) => {
-    const clean = (baseUrl || "").trim().replace(/\/$/, "");
-    if (!clean) {
-      setInvidiousStatus({ ok: false, msg: "Please enter a URL first." });
-      return;
-    }
-    setInvidiousChecking(true);
-    setInvidiousStatus(null);
-    try {
-      const url = `${clean}/api/v1/stats`;
-      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
-      if (res.ok) {
-        setInvidiousStatus({
-          ok: true,
-          msg: "Instance reachable and responding.",
-        });
-      } else {
-        setInvidiousStatus({
-          ok: false,
-          msg: `Server responded with status ${res.status}.`,
-        });
-      }
-    } catch (e) {
-      setInvidiousStatus({
-        ok: false,
-        msg: "Could not reach instance. Check the URL or try another.",
-      });
-    } finally {
-      setInvidiousChecking(false);
-    }
-  };
-
-  const saveInvidiousBase = () => {
-    const clean = (invidiousBase || "").trim().replace(/\/$/, "");
-    storage.set(STORAGE_KEYS.INVIDIOUS_BASE, clean || DEFAULT_INVIDIOUS_BASE);
-    setInvidiousBase(clean || DEFAULT_INVIDIOUS_BASE);
-    setInvidiousSaved(true);
-    setTimeout(() => setInvidiousSaved(false), 2000);
-  };
-
-  // Storage sizes - null = loading, -1 = unavailable, ≥0 = real value
-  const [sizes, setSizes] = useState({ cache: null });
-
-  useEffect(() => {
-    setSizes({ cache: -1 });
-  }, []);
-
-  const handleSaveThreshold = () => {
-    const val = Math.max(1, Math.min(300, Number(watchedThreshold) || 20));
-    setWatchedThreshold(val);
-    getCurrentPStore().set(STORAGE_KEYS.WATCHED_THRESHOLD, val);
-    flash();
-  };
-
-  const handleSaveIntroSkipDuration = () => {
-    const val = Math.max(10, Math.min(600, Number(introSkipDuration) || 90));
-    setIntroSkipDuration(val);
-    getCurrentPStore().set(STORAGE_KEYS.INTRO_SKIP_DURATION, val);
-    flash();
-  };
-
-  const flash = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
-  };
-
-  // ── Clean handlers ─────────────────────────────────────────────────────────
-
-  const handleClearCache = async () => {
-    await clearAppCaches();
-    setSizes((prev) => ({ ...prev, cache: 0 }));
-    return { msg: "✓ Cache cleared successfully" };
-  };
-
-  const handleClearWatchProgress = async () => {
-    storage.remove(STORAGE_KEYS.WATCH_PROGRESS);
-    storage.remove(STORAGE_KEYS.HISTORY);
-    storage.remove(STORAGE_KEYS.WATCHED);
-    setTimeout(() => window.location.reload(), 800);
-    return { msg: "✓ Watch data cleared" };
-  };
-
   const handleResetApp = async () => {
     setShowResetConfirm(false);
     storage.clearAll();
@@ -2268,24 +1107,6 @@ export default function SettingsPage({
 
   return (
     <>
-      {showProgressConfirm && (
-        <ConfirmDialog
-          title="CLEAR WATCH PROGRESS?"
-          description="This will permanently delete all watch history, continue-watching progress, and watched/completed markings for all movies and series."
-          confirmLabel="Yes, Clear Everything"
-          onConfirm={async () => {
-            setShowProgressConfirm(false);
-            await handleClearWatchProgress();
-            window.__progressConfirmResolve?.({ msg: "✓ Watch data cleared" });
-            window.__progressConfirmResolve = null;
-          }}
-          onCancel={() => {
-            setShowProgressConfirm(false);
-            window.__progressConfirmResolve?.({ cancelled: true });
-            window.__progressConfirmResolve = null;
-          }}
-        />
-      )}
       {showResetConfirm && (
         <ResetConfirmDialog
           onConfirm={handleResetApp}
@@ -2457,362 +1278,14 @@ export default function SettingsPage({
         </div>
 
         {/* ══════════════════════════════════════════════════════════════════ */}
-        {/* GROUP: PLAYBACK                                                    */}
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        <div style={{ display: TV_TAB_OF.playback !== activeTab ? "none" : undefined }}>
-          <SectionGroupHeader
-            title="Playback"
-            subtitle="Trailer source and auto-watched behavior"
-          />
-
-          {/* Invidious */}
-          <div style={{ marginBottom: 40 }}>
-            <div className="settings-section-title">Invidious Instance</div>
-            <div
-              style={{
-                fontSize: 13,
-                color: "var(--text3)",
-                marginBottom: 16,
-                lineHeight: 1.6,
-              }}
-            >
-              Trailers are played via{" "}
-              <span style={{ color: "var(--text)", fontWeight: 600 }}>
-                Invidious
-              </span>
-              , a privacy-friendly YouTube frontend. Your configured instance is
-              tried first; if it fails, the app automatically falls back through
-              a list of known working instances. The default is{" "}
-              <code style={{ fontSize: 12 }}>{DEFAULT_INVIDIOUS_BASE}</code>.
-              The instance must have its API enabled (
-              <code style={{ fontSize: 12 }}>/api/v1/stats</code> reachable).
-            </div>
-            <div
-              style={{
-                display: "flex",
-                gap: 12,
-                alignItems: "center",
-                flexWrap: "wrap",
-              }}
-            >
-              <input
-                className="apikey-input"
-                style={{ flex: 1, minWidth: 260, marginBottom: 0 }}
-                placeholder={DEFAULT_INVIDIOUS_BASE}
-                value={invidiousBase}
-                onChange={(e) => {
-                  setInvidiousBase(e.target.value);
-                  setInvidiousStatus(null);
-                }}
-              />
-              <button
-                className="btn btn-ghost"
-                disabled={invidiousChecking}
-                onClick={() => checkInvidious(invidiousBase)}
-                style={{ opacity: invidiousChecking ? 0.5 : 1 }}
-              >
-                {invidiousChecking ? "Checking…" : "Check"}
-              </button>
-              <button className="btn btn-primary" onClick={saveInvidiousBase}>
-                Save
-              </button>
-            </div>
-
-            {invidiousStatus && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  marginTop: 12,
-                }}
-              >
-                <div
-                  style={{
-                    width: 10,
-                    height: 10,
-                    borderRadius: "50%",
-                    flexShrink: 0,
-                    background: invidiousStatus.ok ? "#48c774" : "#ff3860",
-                    boxShadow: invidiousStatus.ok
-                      ? "0 0 6px rgba(72,199,116,0.6)"
-                      : "0 0 6px rgba(255,56,96,0.6)",
-                  }}
-                />
-                <span
-                  style={{
-                    fontSize: 13,
-                    fontWeight: 500,
-                    color: invidiousStatus.ok ? "#48c774" : "#ff3860",
-                  }}
-                >
-                  {invidiousStatus.msg}
-                </span>
-              </div>
-            )}
-
-            {invidiousSaved && (
-              <div style={{ marginTop: 10, fontSize: 13, color: "#48c774" }}>
-                ✓ Saved
-              </div>
-            )}
-          </div>
-
-          <Divider />
-
-          {/* Auto-Watched Threshold */}
-          <div style={{ marginBottom: 40 }}>
-            <div className="settings-section-title">Auto-Watched Threshold</div>
-            <div
-              style={{
-                fontSize: 13,
-                color: "var(--text3)",
-                marginBottom: 16,
-                lineHeight: 1.6,
-              }}
-            >
-              A movie or episode is automatically marked as{" "}
-              <span style={{ color: "#48c774", fontWeight: 600 }}>
-                Watched ✓
-              </span>{" "}
-              when the remaining time drops to this value or below. Set between
-              1 and 300 seconds.
-            </div>
-            <div
-              style={{
-                display: "flex",
-                gap: 12,
-                alignItems: "center",
-                flexWrap: "wrap",
-              }}
-            >
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <input
-                  type="number"
-                  min={1}
-                  max={300}
-                  className="apikey-input"
-                  style={{ width: 90, marginBottom: 0 }}
-                  value={watchedThreshold}
-                  onChange={(e) => setWatchedThreshold(e.target.value)}
-                />
-                <span style={{ fontSize: 14, color: "var(--text2)" }}>
-                  seconds
-                </span>
-              </div>
-              <button className="btn btn-primary" onClick={handleSaveThreshold}>
-                Save
-              </button>
-            </div>
-            {saved && (
-              <div style={{ marginTop: 10, fontSize: 13, color: "#48c774" }}>
-                ✓ Saved
-              </div>
-            )}
-          </div>
-
-          {/* Intro Skip */}
-          <div style={{ marginBottom: 40 }}>
-            <div className="settings-section-title">Intro Skip</div>
-            <div
-              style={{
-                fontSize: 13,
-                color: "var(--text3)",
-                marginBottom: 16,
-                lineHeight: 1.6,
-              }}
-            >
-              Skip opening segments automatically or on demand. Anime uses{" "}
-              <span style={{ color: "var(--text)", fontWeight: 600 }}>
-                AniSkip
-              </span>{" "}
-              for exact timings. All other content skips the first{" "}
-              <span style={{ color: "var(--text)", fontWeight: 600 }}>
-                {introSkipDuration}s
-              </span>
-              . Only works with direct video URLs — not iframe embeds.
-            </div>
-            <div
-              style={{
-                background: "var(--surface)",
-                border: "1px solid var(--border)",
-                borderRadius: 10,
-                padding: "0 16px",
-              }}
-            >
-              {[
-                {
-                  value: "off",
-                  label: "Off",
-                  desc: "Intro skip is disabled.",
-                },
-                {
-                  value: "auto",
-                  label: "Auto Skip",
-                  desc: "Automatically jumps past the intro/outro when reached.",
-                },
-                {
-                  value: "manual",
-                  label: "Manual Skip",
-                  desc: 'Shows a "Skip Intro" button at the bottom of the player.',
-                },
-              ].map(({ value, label, desc }, i, arr) => (
-                <div
-                  key={value}
-                  tabIndex={0}
-                  onClick={() => {
-                    setIntroSkipMode(value);
-                    getCurrentPStore().set(STORAGE_KEYS.INTRO_SKIP_MODE, value);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setIntroSkipMode(value);
-                      getCurrentPStore().set(STORAGE_KEYS.INTRO_SKIP_MODE, value);
-                    }
-                  }}
-                  style={{
-                    display: "flex",
-                    alignItems: "flex-start",
-                    gap: 14,
-                    padding: "16px 0",
-                    borderBottom:
-                      i < arr.length - 1 ? "1px solid var(--border)" : "none",
-                    cursor: "pointer",
-                  }}
-                >
-                  {/* Radio dot */}
-                  <div
-                    style={{
-                      width: 18,
-                      height: 18,
-                      borderRadius: "50%",
-                      border: `2px solid ${introSkipMode === value ? "var(--red)" : "var(--border)"}`,
-                      background:
-                        introSkipMode === value ? "var(--red)" : "transparent",
-                      flexShrink: 0,
-                      marginTop: 1,
-                      boxShadow:
-                        introSkipMode === value
-                          ? "0 0 0 3px rgba(229,9,20,0.18)"
-                          : "none",
-                      transition: "all 0.15s",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    {introSkipMode === value && (
-                      <div
-                        style={{
-                          width: 6,
-                          height: 6,
-                          borderRadius: "50%",
-                          background: "#fff",
-                        }}
-                      />
-                    )}
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div
-                      style={{
-                        fontSize: 14,
-                        fontWeight: 500,
-                        color: "var(--text)",
-                      }}
-                    >
-                      {label}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 12,
-                        color: "var(--text3)",
-                        marginTop: 3,
-                        lineHeight: 1.5,
-                      }}
-                    >
-                      {desc}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {introSkipMode !== "off" && (
-              <div
-                style={{
-                  marginTop: 20,
-                  display: "flex",
-                  gap: 12,
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                }}
-              >
-                <div style={{ fontSize: 13, color: "var(--text2)", flex: 1 }}>
-                  Manual intro length (non-anime content)
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <input
-                    type="number"
-                    min={10}
-                    max={600}
-                    className="apikey-input"
-                    style={{ width: 90, marginBottom: 0 }}
-                    value={introSkipDuration}
-                    onChange={(e) => setIntroSkipDuration(e.target.value)}
-                  />
-                  <span style={{ fontSize: 14, color: "var(--text2)" }}>
-                    seconds
-                  </span>
-                </div>
-                <button
-                  className="btn btn-primary"
-                  onClick={handleSaveIntroSkipDuration}
-                >
-                  Save
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        {/* GROUP: SUBTITLES                                                   */}
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        <div style={{ display: TV_TAB_OF.subtitles !== activeTab ? "none" : undefined }}>
-          <SectionGroupHeader
-            title="Subtitles"
-            subtitle="Subtitle download source, preferred language, display size, and position"
-          />
-          <SubtitleSettingsSection />
-          <SubtitleDisplaySection />
-        </div>
-
-        {/* ══════════════════════════════════════════════════════════════════ */}
         {/* GROUP: INTERFACE                                                   */}
         {/* ══════════════════════════════════════════════════════════════════ */}
         <div style={{ display: TV_TAB_OF.interface !== activeTab ? "none" : undefined }}>
           <SectionGroupHeader
             title="Interface"
-            subtitle="Home layout, start page, appearance, and display options"
+            subtitle="Choose, order and hide the rows on the Home page"
           />
           <HomeLayoutSection />
-          <Divider />
-          <StartPageSection />
-          <Divider />
-          <AppearanceSection />
-        </div>
-
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        {/* GROUP: LIBRARY                                                     */}
-        {/* ══════════════════════════════════════════════════════════════════ */}
-        <div style={{ display: TV_TAB_OF.library !== activeTab ? "none" : undefined }}>
-          <SectionGroupHeader
-            title="Library"
-            subtitle="Watchlist sort order and watch history preferences"
-          />
-          <LibraryPrivacySection />
         </div>
 
         {/* ══════════════════════════════════════════════════════════════════ */}
@@ -2826,7 +1299,6 @@ export default function SettingsPage({
           <BackupRestoreSection />
           <WatchlistExportSection />
           <PersonalMediaExportSection />
-          <ConfigExportSection />
           <LanSyncSection />
         </div>
 
@@ -2835,8 +1307,8 @@ export default function SettingsPage({
         {/* ══════════════════════════════════════════════════════════════════ */}
         <div style={{ display: TV_TAB_OF.storage !== activeTab ? "none" : undefined }}>
           <SectionGroupHeader
-            title="Storage & Data"
-            subtitle="Clear cache, watch progress, or reset the entire app"
+            title="Reset"
+            subtitle="Erase everything and start again"
           />
 
           <div
@@ -2847,37 +1319,6 @@ export default function SettingsPage({
               overflow: "hidden",
             }}
           >
-            {/* Cache */}
-            <div style={{ padding: "22px 24px" }}>
-              <CleanRow
-                title="Clear Cache"
-                description="Removes temporary browser cache, shader cache, and service worker data from all internal sessions (main, video player, trailer). Does not affect your personal data or settings."
-                buttonLabel="Clear Cache"
-                onAction={handleClearCache}
-                sizeLabel={formatBytes(sizes.cache)}
-              />
-            </div>
-
-            <div style={{ height: 1, background: "var(--border)" }} />
-
-            {/* Watch Progress */}
-            <div style={{ padding: "22px 24px" }}>
-              <CleanRow
-                title="Clear Watch Progress"
-                description="Resets all watch history, continue-watching progress, and watched / completed markings for movies and series. Also clears internal video player session data."
-                buttonLabel="Clear Progress"
-                onAction={() =>
-                  new Promise((resolve) => {
-                    setShowProgressConfirm(true);
-                    window.__progressConfirmResolve = resolve;
-                  })
-                }
-                danger
-              />
-            </div>
-
-            <div style={{ height: 1, background: "var(--border)" }} />
-
             {/* Full Reset */}
             <div
               style={{

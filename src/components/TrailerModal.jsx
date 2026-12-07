@@ -1,50 +1,30 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { CloseIcon } from "./Icons";
-import { storage } from "../utils/storage";
-import { trailerSources } from "../utils/trailerSources";
+import { trailerUrl } from "../utils/trailerSources";
 
-// Trailer player: a plain <iframe>, so it works in the Android app (phone + TV),
-// the LG webOS app and the browser. (The old version used Electron's <webview>
-// tag, which doesn't exist on those platforms — it stayed on "Loading…".)
-//
-// Sources, in order (utils/trailerSources.js):
-//   1. YouTube privacy-enhanced player (youtube-nocookie.com) — talks to us via
-//      the IFrame API, so we know when it's ready, fails, or ends.
-//   2. Invidious (YouTube front-ends, as listed on fmhy.net) — the Settings choice
-//      first, then fallbacks. No API, so these are shown as soon as they load.
-// A source that errors or doesn't start within LOAD_TIMEOUT_MS is skipped.
-
-export const DEFAULT_INVIDIOUS_BASE = "https://inv.nadeko.net";
-
-function getInvidiousBase() {
-  return (storage.get("invidiousBase") || DEFAULT_INVIDIOUS_BASE).replace(/\/$/, "");
-}
+// Trailer player: a plain <iframe> with YouTube's privacy-enhanced player
+// (youtube-nocookie.com), so it works in the Android app (phone + TV), the LG
+// webOS app and the browser. It talks to us via the IFrame API, so we know when
+// it's ready, fails, or ends. If it errors or doesn't start within
+// LOAD_TIMEOUT_MS: "No trailer found". (Invidious fallbacks were removed.)
 
 const LOAD_TIMEOUT_MS = 8000;
 const YT_ORIGINS = ["https://www.youtube-nocookie.com", "https://www.youtube.com"];
+const NOT_FOUND = "No trailer found.";
 
 export default function TrailerModal({ trailerKey, title, onClose }) {
-  const sources = useRef(trailerSources(trailerKey, getInvidiousBase(), window.location.origin)).current;
-  const [idx, setIdx] = useState(0);
-  const [status, setStatus] = useState("Loading trailer…");
-  const [failed, setFailed] = useState(false);
+  const url = useRef(trailerUrl(trailerKey, window.location.origin)).current;
+  const [status, setStatus] = useState(url ? "Loading trailer…" : NOT_FOUND);
+  const [failed, setFailed] = useState(!url);
   const [paused, setPaused] = useState(false);
   const frameRef = useRef(null);
   const closeRef = useRef(null);
-  const src = sources[idx];
 
-  const next = useCallback(() => {
-    setIdx((i) => {
-      if (i + 1 >= sources.length) {
-        setFailed(true);
-        setStatus("This trailer isn't available right now.");
-        return i;
-      }
-      setStatus("Trying another source…");
-      return i + 1;
-    });
-  }, [sources.length]);
+  const fail = useCallback(() => {
+    setFailed(true);
+    setStatus(NOT_FOUND);
+  }, []);
 
   // Back (Android remote/phone) and Escape close the trailer.
   useEffect(() => {
@@ -59,26 +39,25 @@ export default function TrailerModal({ trailerKey, title, onClose }) {
     };
   }, [onClose]);
 
-  // Give up on a source that hasn't started (status still showing) in time.
+  // Give up if the player hasn't started (status still showing) in time.
   const statusRef = useRef(status);
   statusRef.current = status;
   useEffect(() => {
-    if (failed || !src) return;
-    setPaused(false);
-    const t = setTimeout(() => { if (statusRef.current) next(); }, LOAD_TIMEOUT_MS);
+    if (failed) return;
+    const t = setTimeout(() => { if (statusRef.current) fail(); }, LOAD_TIMEOUT_MS);
     return () => clearTimeout(t);
-  }, [idx, failed, src, next]);
+  }, [failed, fail]);
 
   // YouTube IFrame API messages: ready / playing / ended / error.
   useEffect(() => {
-    if (!src || src.kind !== "youtube") return;
+    if (failed) return;
     const onMsg = (e) => {
       if (!YT_ORIGINS.includes(e.origin) || e.source !== frameRef.current?.contentWindow) return;
       let d = e.data;
       if (typeof d === "string") { try { d = JSON.parse(d); } catch { return; } }
       if (!d || typeof d !== "object") return;
       if (d.event === "onReady") setStatus(null);
-      if (d.event === "onError") next();                         // 100/101/150/153: not embeddable here
+      if (d.event === "onError") fail();                          // 100/101/150/153: not embeddable here
       const state = d.event === "onStateChange" ? d.info : d.info?.playerState;
       if (state === 1) { setStatus(null); setPaused(false); }    // playing
       if (state === 2) setPaused(true);                           // paused
@@ -86,19 +65,14 @@ export default function TrailerModal({ trailerKey, title, onClose }) {
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
-  }, [src, next, onClose]);
+  }, [failed, fail, onClose]);
 
+  // Ask the player to start sending events.
   const onFrameLoad = () => {
-    if (src?.kind === "youtube") {
-      // Ask the player to start sending events.
-      frameRef.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
-    } else {
-      setStatus(null); // Invidious: no API — show it once loaded
-    }
+    frameRef.current?.contentWindow?.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
   };
 
   const togglePause = () => {
-    if (src?.kind !== "youtube") return;
     frameRef.current?.contentWindow?.postMessage(
       JSON.stringify({ event: "command", func: paused ? "playVideo" : "pauseVideo", args: [] }), "*");
     setPaused((p) => !p);
@@ -113,11 +87,8 @@ export default function TrailerModal({ trailerKey, title, onClose }) {
         <div className="trailer-modal-header">
           <span className="trailer-modal-title">{title ? `${title} — Trailer` : "Trailer"}</span>
           <div className="trailer-controls">
-            {src?.kind === "youtube" && !failed && !status && (
+            {!failed && !status && (
               <button className="trailer-btn" tabIndex={0} onClick={togglePause}>{paused ? "Play" : "Pause"}</button>
-            )}
-            {!failed && idx + 1 < sources.length && (
-              <button className="trailer-btn" tabIndex={0} onClick={next}>Other source</button>
             )}
             <button ref={closeRef} className="trailer-close-btn" tabIndex={0} onClick={onClose} title="Close" aria-label="Close trailer">
               <CloseIcon />
@@ -127,14 +98,13 @@ export default function TrailerModal({ trailerKey, title, onClose }) {
         <div className="trailer-embed-wrap" style={{ background: "#000", position: "relative" }}>
           {(status || failed) && (
             <div className={`trailer-status${failed ? " trailer-status--failed" : ""}`}>
-              {failed ? "⚠ " : ""}{status}
+              {status}
             </div>
           )}
-          {src && !failed && (
+          {url && !failed && (
             <iframe
-              key={src.url}
               ref={frameRef}
-              src={src.url}
+              src={url}
               title={title ? `${title} trailer` : "Trailer"}
               onLoad={onFrameLoad}
               allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
