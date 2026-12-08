@@ -270,12 +270,14 @@ public class YouTubePlayerActivity extends AppCompatActivity {
         new Thread(() -> {
             MediaItemFormatInfo info = null;
             String error = null;
+            long t0 = android.os.SystemClock.elapsedRealtime();
             try {
                 info = YouTubeServiceManager.instance().getMediaItemService().getFormatInfo(videoId);
             } catch (Throwable e) {
                 Log.w(TAG, "format info failed", e);
                 error = e.getMessage();
             }
+            Log.i(TAG, "format info for " + videoId + " took " + (android.os.SystemClock.elapsedRealtime() - t0) + " ms");
             MediaItemFormatInfo fi = info;
             String err = error;
             runOnUiThread(() -> { if (!closed && token == loadToken) start(videoId, index, fi, err, first); });
@@ -297,6 +299,7 @@ public class YouTubePlayerActivity extends AppCompatActivity {
         if (client != null && client.getUserAgent() != null) http.setUserAgent(client.getUserAgent());
 
         MediaSource source = null;
+        String path = "none"; // logged: which kind of stream this video got
         // Captions: the DASH manifest already lists them; HLS / single-file
         // streams get them attached here.
         DefaultMediaSourceFactory withCaptions = new DefaultMediaSourceFactory(http);
@@ -305,19 +308,23 @@ public class YouTubePlayerActivity extends AppCompatActivity {
             if (info.isLive() && info.containsHlsUrl()) {
                 source = new HlsMediaSource.Factory(http).createMediaSource(
                     androidx.media3.common.MediaItem.fromUri(info.getHlsManifestUrl()));
+                path = "live-hls";
             } else if (info.containsDashFormats()) {
+                path = "dash";
                 InputStream mpd = info.createMpdStream();
                 DashManifest manifest = new DashManifestParser().parse(Uri.parse("https://www.youtube.com/watch?v=" + videoId), mpd);
                 source = new DashMediaSource.Factory(new DefaultDashChunkSource.Factory(http), null)
                     .createMediaSource(manifest, new androidx.media3.common.MediaItem.Builder()
                         .setUri(Uri.EMPTY).setMimeType(MimeTypes.APPLICATION_MPD).build());
             } else if (info.containsHlsUrl()) {
+                path = "hls";
                 source = withCaptions.createMediaSource(new androidx.media3.common.MediaItem.Builder()
                     .setUri(info.getHlsManifestUrl()).setMimeType(MimeTypes.APPLICATION_M3U8)
                     .setSubtitleConfigurations(captions).build());
             } else if (info.containsUrlFormats()) {
                 List<String> urls = info.createUrlList();
                 if (urls != null && !urls.isEmpty()) {
+                    path = "single-file (low quality)";
                     source = withCaptions.createMediaSource(new androidx.media3.common.MediaItem.Builder()
                         .setUri(urls.get(0)).setSubtitleConfigurations(captions).build());
                 }
@@ -325,9 +332,10 @@ public class YouTubePlayerActivity extends AppCompatActivity {
         } catch (Throwable e) {
             Log.w(TAG, "building media source failed", e);
         }
+        Log.i(TAG, "stream for " + videoId + ": " + path);
         if (source == null) {
             fail(info.containsSabrFormats()
-                ? "This video only comes in a format Rush Flix can't play yet."
+                ? "This video only comes in a format this app can't play yet."
                 : "This video can't be played.", first);
             return;
         }
@@ -342,8 +350,17 @@ public class YouTubePlayerActivity extends AppCompatActivity {
         segments = java.util.Collections.emptyList();
         skipped.clear();
         queueIndex = index;
+        // Start high and start soon: Android's defaults assume ~1 Mbps until they've
+        // measured the connection (so videos began at 360p and climbed slowly) and
+        // wait for 2.5 s of video. Here quality starts as if on ~10 Mbps (drops only
+        // if the connection really can't keep up) and playback begins after 1 s.
         player = new ExoPlayer.Builder(this)
-            .setSeekBackIncrementMs(SEEK_MS).setSeekForwardIncrementMs(SEEK_MS).build();
+            .setSeekBackIncrementMs(SEEK_MS).setSeekForwardIncrementMs(SEEK_MS)
+            .setBandwidthMeter(new androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(this)
+                .setInitialBitrateEstimate(10_000_000L).build())
+            .setLoadControl(new androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                .setBufferDurationsMs(15_000, 50_000, 1_000, 2_000).build())
+            .build();
         if (shorts) player.setRepeatMode(androidx.media3.common.Player.REPEAT_MODE_ONE); // Shorts loop, like YouTube
         view.setPlayer(player);
         applySavedCaptions();

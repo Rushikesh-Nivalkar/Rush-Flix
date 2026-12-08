@@ -123,6 +123,7 @@ From **v3.0.0**, Rush Flix concentrates on Android only and LG builds are paused
 - **No single audio-language or quality menu.** That's decided by each player; switching server is the way to try a different language or quality.
 - **Subtitles come from the player.** Turn them on with the player's CC button; there are no subtitle settings in the app (and none for your own direct video links).
 - **Trailers come from YouTube.** If YouTube won't play one, the app says *No trailer found*.
+- **YouTube can be slow to start,** and a video may begin at a lower quality before it sharpens. From v3.1.1 videos start sooner and at a higher quality; a quality setting (Auto / 1080p / 720p) is on the way.
 - **Ads inside the player:** the Android app (TV, phone, Fire TV) has a built-in ad blocker — pop-ups, ad overlays (like fake "Confirm you're not a robot" QR codes), trackers and known scam or malware sites are blocked. New ad networks appear all the time, so one may occasionally slip through until the next update. On LG TVs and in browsers, ads may still appear.
 - **Live TV:** many channels are region-locked (a VPN on your router helps), and there's no TV guide or recording.
 - **Data stays on the device.** There's no cloud account; uninstalling deletes your profiles and history.
@@ -141,6 +142,7 @@ From **v3.0.0**, Rush Flix concentrates on Android only and LG builds are paused
 | **A title won't play** | Try again later. The player may not have that title yet, or it may be a streaming exclusive. |
 | **A QR code / "Confirm you're not a robot" box appears** | It's a scam ad — **never scan it**. Update to the latest version (it blocks these); if it still appears, report it via Settings → Feedback. |
 | **Rush Flix disappeared from my LG TV** | LG's Developer Mode expired. LG builds are [paused](#lg-smart-tvs-webos-paused); v2.11.5 is the last LG version. |
+| **YouTube is slow to start or looks blurry** | Update to v3.1.1 or newer (it starts sooner and at a higher quality). The first video after opening the app takes longest; the next ones start faster. A quality setting is coming. |
 | **Live TV channel won't load** | It's probably region-locked (the app shows the country). Try another channel or a VPN. |
 
 Still stuck? Use **Settings → Feedback** in the app or open an [issue](https://github.com/Rushikesh-Nivalkar/Rush-Flix/issues).
