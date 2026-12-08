@@ -412,7 +412,8 @@ export default function HomePage({
       {updateInfo && !showUpdateDialog && (
         <div style={{
           background: "rgba(229,9,20,0.12)", border: "1px solid rgba(229,9,20,0.35)",
-          borderRadius: 8, padding: "10px 16px", marginBottom: 12,
+          // Side margins keep it clear of the menu logo and inside the TV-safe area.
+          borderRadius: 8, padding: "10px 16px", margin: "0 var(--tv-safe, 0) 12px",
           display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap",
         }}>
           <span style={{ fontSize: 14, color: "var(--text)", fontWeight: 500, flex: 1 }}>

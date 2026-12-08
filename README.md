@@ -4,11 +4,11 @@
 [![Issues](https://img.shields.io/github/issues/Rushikesh-Nivalkar/Rush-Flix?style=for-the-badge)](https://github.com/Rushikesh-Nivalkar/Rush-Flix/issues)
 [![License](https://img.shields.io/github/license/Rushikesh-Nivalkar/Rush-Flix?style=for-the-badge)](LICENSE)
 
-**A Netflix-style app for your TV.** Browse trending movies and shows, keep a watchlist, pick up where you left off, and watch Live TV, all driven by your TV remote.
+**A Netflix-style app for your TV.** Browse trending movies and shows, keep a watchlist, pick up where you left off, watch Live TV and ad-free YouTube, all driven by your TV remote.
 
 > **For personal/educational use only.** Rush Flix does not host, store, or distribute any video. All playback comes from a third-party embed player. See the [Legal Disclaimer](#legal-disclaimer).
 
-**Jump to your TV:** [📺 Android TV / Google TV / phones](#-android-tv-google-tv--android-phones) · [📺 LG Smart TVs (webOS)](#-lg-smart-tvs-webos)
+**Jump to your TV:** [📺 Android TV / Google TV / phones](#-android-tv-google-tv--android-phones) · [LG Smart TVs: paused](#lg-smart-tvs-webos-paused)
 
 ---
 
@@ -19,11 +19,11 @@
 | Android TV / Google TV (Sony, TCL, Hisense, Philips and others) | ✅ | [Android →](#-android-tv-google-tv--android-phones) |
 | Chromecast with Google TV, Nvidia Shield | ✅ | [Android →](#-android-tv-google-tv--android-phones) |
 | Android phones (Android 7.0 or newer) | ✅ | [Android →](#-android-tv-google-tv--android-phones) |
-| LG Smart TVs (webOS 3 or newer) | ✅ | [LG →](#-lg-smart-tvs-webos) |
+| LG Smart TVs (webOS) | ⏸️ Paused from v3.0.0 | [LG →](#lg-smart-tvs-webos-paused) |
 | Amazon Fire TV | ⚠️ Untested (runs Android, so it may work) | [Android →](#-android-tv-google-tv--android-phones) |
 | Samsung (Tizen), Roku, Apple TV | ❌ Not supported | |
 
-**Not sure which you have?** On the TV open **Settings → About** (or **Settings → System → About**). If it mentions *Android TV* or *Google TV*, use the Android section. If it's an LG TV with *webOS*, use the LG section.
+**Not sure which you have?** On the TV open **Settings → About** (or **Settings → System → About**). If it mentions *Android TV* or *Google TV*, use the Android section.
 
 ---
 
@@ -88,59 +88,9 @@ Keep the token handy (e.g. in your phone's notes). You'll paste it during setup.
 
 ---
 
-## 📺 LG Smart TVs (webOS)
+## LG Smart TVs (webOS): paused
 
-LG only lets you install your own apps through its **Developer Mode**, and you need a computer (Windows, Mac or Linux) on the same network as the TV.
-
-### 1. Install
-
-**One-time: turn on Developer Mode on the TV**
-
-1. Create a free account at [webostv.developer.lge.com](https://webostv.developer.lge.com/).
-2. On the TV, open the **LG Content Store**, search for **Developer Mode**, and install it.
-3. Open **Developer Mode**, sign in with that account, and turn on **Dev Mode Status**. The TV restarts.
-4. Open **Developer Mode** again, turn on **Key Server**, and note the TV's **IP address** shown in the app.
-
-**One-time: connect your computer to the TV**
-
-1. Install [Node.js](https://nodejs.org/) (the LTS version) on your computer.
-2. Open a terminal / Command Prompt and install LG's tool:
-   ```bash
-   npm install -g @webos-tools/cli
-   ```
-3. Add your TV (replace `<TV-IP>` with the IP from the Developer Mode app):
-   ```bash
-   ares-setup-device -a lgtv -i "host=<TV-IP>" -i "port=9922" -i "username=prisoner"
-   ```
-4. Get the TV's key. When asked, type the **6-character passphrase** shown in the Developer Mode app (it's case-sensitive):
-   ```bash
-   ares-novacom --device lgtv --getkey
-   ```
-
-**Install Rush Flix**
-
-1. Download the latest **`Rush-Flix_V….ipk`** from the [latest release](https://github.com/Rushikesh-Nivalkar/Rush-Flix/releases/latest) (under **Assets**).
-2. In the terminal, from the folder you downloaded it to:
-   ```bash
-   ares-install -d lgtv Rush-Flix_V<version>.ipk
-   ```
-3. **Rush Flix** appears in the LG launcher.
-
-> ⚠️ **Developer Mode expires.** The Developer Mode app shows how much time is left. Open it and press **Extend** before it runs out. **If it expires, LG uninstalls Rush Flix** and you'll need to install it again.
-
-### 2. Set up
-
-1. On first launch Rush Flix shows **Connect to TMDB**. The QR option only works in the Android app, so choose **Enter Manually**.
-2. Enter your TMDB token (see [Before you start](#before-you-start-get-your-free-tmdb-token)). It's long, so to avoid typing it with the remote:
-   - use the **Magic Remote** pointer on the on-screen keyboard, or
-   - plug a **USB keyboard** into the TV and paste/type it.
-3. **Create a profile:** pick a name and an emoji.
-4. You're done. Pick something and press **Watch**. The Magic Remote pointer can click the player's own controls.
-
-### 3. Updating
-
-- Rush Flix tells you when a new version is out (Home screen banner, or **Settings → General → Check for updates**). The message includes the download link.
-- LG doesn't allow apps to update themselves. Download the new `.ipk` and run the same `ares-install` command from your computer. Your data is kept.
+From **v3.0.0**, Rush Flix concentrates on Android only and LG builds are paused. If you already have Rush Flix on an LG TV, it keeps working as it is (v2.11.5 was the last LG version, still on the [Releases page](https://github.com/Rushikesh-Nivalkar/Rush-Flix/releases/tag/v2.11.5)), but it won't get new versions for now. An "update available" message on LG has no LG download, so you can ignore it.
 
 ---
 
@@ -157,6 +107,7 @@ LG only lets you install your own apps through its **Developer Mode**, and you n
 - **TV-first controls:** everything works with the remote, including play/pause, ±10 s skip, an episode list while watching, and a Next Episode button. The menu sits on the left as a slim icon strip: press Left from the start of a row to open it.
 - **Resume or start over (Android):** part-watched movies and episodes let you pick up where you left off or start from the beginning.
 - **Autoplay next episode (Android):** series keep playing like Netflix. After 3 episodes in a row without touching the remote, the next one waits behind *Are you still watching?*
+- **YouTube, ad-free (Android):** a YouTube page in the menu with Home, Search, Shorts, Music, Gaming, News, Sports, Live and Kids. No ads, ever, with or without YouTube Premium. Optionally **sign in** with a code on your phone (yt.be/activate) for your Subscriptions, Channels, Library and History, and switch between accounts. Videos resume where you stopped, sponsor segments are skipped automatically ([SponsorBlock](https://sponsor.ajay.app/)), and captions (CC) stay on once you turn them on. Remote: **Left/Right** = back/forward 10 s, **OK** = pause, **Up/Down** = the player's buttons (quality, captions); in Shorts **Up/Down** = previous/next Short.
 - **Live TV** from free [iptv-org](https://github.com/iptv-org/iptv) channels: search, filter by country, category or language, hide adult channels, and see the region when a channel is geo-blocked.
 - **Parental limit:** hide titles above an age rating.
 - **Your Home page:** reorder or hide the Home rows (Settings → Interface).
@@ -187,7 +138,7 @@ LG only lets you install your own apps through its **Developer Mode**, and you n
 | **"Could not reach GitHub"** when checking for updates | On 2.5.0–2.7.0 that's a known bug. Install the latest version once by hand ([Android step 1](#1-install)). |
 | **A title won't play** | Try again later. The player may not have that title yet, or it may be a streaming exclusive. |
 | **A QR code / "Confirm you're not a robot" box appears** | It's a scam ad — **never scan it**. Update to the latest version (it blocks these); if it still appears, report it via Settings → Feedback. |
-| **Rush Flix disappeared from my LG TV** | Developer Mode expired. Re-enable it and [install again](#-lg-smart-tvs-webos); remember to **Extend** it. |
+| **Rush Flix disappeared from my LG TV** | LG's Developer Mode expired. LG builds are [paused](#lg-smart-tvs-webos-paused); v2.11.5 is the last LG version. |
 | **Live TV channel won't load** | It's probably region-locked (the app shows the country). Try another channel or a VPN. |
 
 Still stuck? Use **Settings → Feedback** in the app or open an [issue](https://github.com/Rushikesh-Nivalkar/Rush-Flix/issues).
@@ -212,7 +163,7 @@ Rush Flix is a personal project intended for **educational and private use only*
 - All video streams come from a **third-party embed player** that Rush Flix has no affiliation with
 - Responsibility for the legality of streamed content rests entirely with that third-party service and the end user
 - Streaming copyrighted content without authorisation may be illegal in your country
-- This project is **not affiliated** with Netflix, TMDB, LG, Google, or any streaming service
+- This project is **not affiliated** with Netflix, TMDB, LG, Google, YouTube, or any streaming service
 
 The author provides this code for educational purposes. **Use at your own risk.**
 
@@ -224,3 +175,5 @@ The author provides this code for educational purposes. **Use at your own risk.*
 - [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) (GPL-3.0): the ad, pop-up and malware lists built into the Android app (Pro, Pop-Up Ads, Threat Intel mini)
 - [FMHY Filterlist](https://github.com/fmhy/FMHYFilterlist): known unsafe and fake streaming sites, also blocked in the Android app
 - [StreamBert](https://github.com/truelockmc/streambert): original inspiration and architecture reference
+- [SmartTube](https://github.com/yuliskov/SmartTube) (MIT, © yuliskov): inspiration for the ad-free YouTube page, whose engine is built on SmartTube's open-source engine (licence: [android/app/libs/youtube/LICENSE-SmartTube.txt](android/app/libs/youtube/LICENSE-SmartTube.txt))
+- [SponsorBlock](https://sponsor.ajay.app/): community-marked sponsor segments skipped in YouTube videos

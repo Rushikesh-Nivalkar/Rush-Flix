@@ -1,4 +1,6 @@
-import { HomeIcon, SearchIcon, HistoryIcon, SettingsIcon, LiveIcon, PlatformsIcon } from "./Icons";
+import { HomeIcon, SearchIcon, HistoryIcon, SettingsIcon, LiveIcon, PlatformsIcon, VideoPlayIcon } from "./Icons";
+import { youtubeAvailable } from "../utils/youtube";
+import { leaveMenuToPage } from "../utils/tvNav";
 import RushFlixLogo from "./RushFlixLogo";
 
 // Side menu (left rail): icons only while closed; labels show when it opens
@@ -9,6 +11,8 @@ export default function TVNavBar({ page, onNavigate, onSearch, activeProfile, li
     { id: "home",     label: "Home",    icon: <HomeIcon /> },
     { id: "search",   label: "Search",  icon: <SearchIcon />, action: onSearch },
     { id: "platforms", label: "Platforms", icon: <PlatformsIcon /> },
+    // Android app only (SmartTube's engine) — hidden on LG / in a browser.
+    ...(youtubeAvailable() ? [{ id: "youtube", label: "YouTube", icon: <VideoPlayIcon /> }] : []),
     { id: "history",  label: "Library", icon: <HistoryIcon /> },
     { id: "live",     label: "Live TV", icon: <LiveIcon /> },
     ...(liveCountry ? [{
@@ -36,7 +40,7 @@ export default function TVNavBar({ page, onNavigate, onSearch, activeProfile, li
             tabIndex={0}
             data-nav-active={page === item.id ? "true" : undefined}
             aria-label={item.label}
-            onClick={item.action ?? (() => onNavigate(item.id))}
+            onClick={() => { (item.action ?? (() => onNavigate(item.id)))(); leaveMenuToPage(); }}
           >
             <span className="tv-navbar-icon">{item.icon}</span>
             <span className="tv-navbar-label">{item.label}</span>

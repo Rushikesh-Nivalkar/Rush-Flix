@@ -78,19 +78,15 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
    - `src/utils/updateChecker.js` → fallback `APP_VERSION`
 3. Run the tests: `npm test` (Vitest, `tests/`). They also fail if the version numbers above disagree, and they run `PLAYER_SCRIPT` from `MainActivity.java` in a fake page, so a broken quote in the Java string shows up here.
 4. Refresh the ad blocklist: `npm run update:blocklist` (the lists in `SOURCES` + `scripts/adblock-custom.txt` → `android/app/src/main/assets/adblock/domains.txt`; commit it). HaGeZi Pro must download; an extra list that fails is skipped with a `! skipped` warning — check the output.
-5. Build the APK (clean) and IPK as above. If Gradle fails, **don't** reuse whatever APK is left in `build/outputs`. It's the previous version.
+5. Build the APK (clean) as above (all four ABIs; never pass `-PtestAbi`, that's for emulator test builds only). If Gradle fails, **don't** reuse whatever APK is left in `build/outputs`. It's the previous version.
 6. Verify the APK: signature SHA-256 starts `63cfea24`; `aapt2 dump badging` shows the new `versionCode`.
-7. Commit, tag `vX.Y.Z`, push, and create the GitHub release with **both** assets named exactly:
-   - `Rush-Flix_VX.Y.Z.apk`
-   - `Rush-Flix_VX.Y.Z.ipk`
-
-   The in-app updater finds them by these names.
+7. Commit, tag `vX.Y.Z`, push, and create the GitHub release with the APK named exactly `Rush-Flix_VX.Y.Z.apk` (one APK for every Android device). The in-app updater finds it by this name. LG webOS builds are paused from v3.0.0, so there's no `.ipk` (if they return, attach `Rush-Flix_VX.Y.Z.ipk` too).
 8. **Run the release check:**
    ```bash
    npm run check:updater            # expects v<package.json version>
    npm run check:updater -- v2.7.3  # or a specific tag
    ```
-   It runs the real update-check code in headless Chrome from a different origin (exactly like the app WebView) and fails unless it finds the release with both assets. **Never ship a change to the update checker without it passing.**
+   It runs the real update-check code in headless Chrome from a different origin (exactly like the app WebView) and fails unless it finds the release with its APK. **Never ship a change to the update checker without it passing.**
 
 ---
 

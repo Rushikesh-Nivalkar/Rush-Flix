@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 6–11 backup: keep the YouTube sign-in (engine preferences) on the device only. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="com.liskovsoft.sharedutils.prefs.GlobalPreferences.xml" />
+    <exclude domain="sharedpref" path="MediaServiceCache.xml" />
+    <exclude domain="sharedpref" path="yt_service_prefs.xml" />
+</full-backup-content>

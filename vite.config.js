@@ -52,6 +52,18 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
   },
+  // The dev server only serves src/ — it must not watch (or scan) the Android
+  // project, release files or build output: Android builds rewrite big files
+  // there (e.g. the YouTube engine .aar files), which crashed the watcher.
+  // Polling: Windows locks a file for a moment while it's copied in (robocopy from
+  // the NAS) and the native watcher crashed on that lock (EBUSY) — polling can't.
+  server: {
+    watch: {
+      ignored: ["**/android/**", "**/releases/**", "**/dist/**", "**/*.apk", "**/*.ipk", "**/*.aar"],
+      usePolling: true, interval: 500, binaryInterval: 1500,
+    },
+  },
+  optimizeDeps: { entries: ["index.html"] },
   build: {
     rollupOptions: {
       output: {

@@ -1,27 +1,43 @@
 package com.rushflix.app;
 
-import android.app.DownloadManager;
-import android.content.Context;
 import android.content.Intent;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import androidx.core.content.FileProvider;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
+// In-app updater: downloads the release APK and opens Android's installer.
+//
+// Uses its own downloader rather than Android's DownloadManager. DownloadManager
+// backs off 30 s+ after a broken connection (seen: SSL BAD_DECRYPT mid-download on
+// home Wi-Fi) and gives up after a few tries, so updates "dropped". Here a broken
+// connection is retried after a couple of seconds and continues from the byte it
+// reached (HTTP Range). It gives up only after MAX_FAILURES failures in a row with
+// no progress. The download keeps going if the dialog is hidden; reopening the
+// dialog re-attaches to it.
 public class ApkUpdaterPlugin {
+    private static final String TAG = "ApkUpdater";
+    private static final String APK_NAME = "rush-flix-update.apk";
+    private static final int MAX_FAILURES = 8;
+    private static final long PROGRESS_EVERY_MS = 400;
 
     private final MainActivity activity;
     private final WebView webView;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private long downloadId = -1;
-    private Runnable pollRunnable;
+    private volatile String currentUrl; // non-null while a download is running
+    private volatile int token = 0;     // bumped to stop the running download
 
     ApkUpdaterPlugin(MainActivity activity, WebView webView) {
         this.activity = activity;
@@ -42,6 +58,9 @@ public class ApkUpdaterPlugin {
                     return;
                 }
             }
+            // Same update already downloading (dialog closed and reopened): it keeps
+            // posting progress, so just carry on.
+            if (url != null && url.equals(currentUrl)) return;
             startDownload(url);
         });
     }
@@ -49,107 +68,121 @@ public class ApkUpdaterPlugin {
     @JavascriptInterface
     public void cancelDownload() {
         activity.runOnUiThread(() -> {
-            if (downloadId != -1) {
-                DownloadManager dm = (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
-                if (dm != null) dm.remove(downloadId);
-                downloadId = -1;
-            }
-            stopPolling();
+            token++;
+            currentUrl = null;
             postMessage("{\"type\":\"rushflix_update_cancelled\"}");
         });
     }
 
     private void startDownload(String url) {
-        DownloadManager dm = (DownloadManager) activity.getSystemService(Context.DOWNLOAD_SERVICE);
-        if (dm == null) {
-            postMessage("{\"type\":\"rushflix_update_error\",\"message\":\"DownloadManager unavailable\"}");
+        if (url == null || !url.startsWith("https://")) {
+            postMessage("{\"type\":\"rushflix_update_error\",\"message\":\"Invalid download link\"}");
             return;
         }
-
-        // Clean up any previous download file
-        File destDir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-        if (destDir != null) {
-            File old = new File(destDir, "rush-flix-update.apk");
-            if (old.exists()) old.delete();
+        File dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        if (dir == null) {
+            postMessage("{\"type\":\"rushflix_update_error\",\"message\":\"Storage unavailable\"}");
+            return;
         }
-
-        DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url))
-            .setTitle("Rush Flix Update")
-            .setDescription("Downloading update…")
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-            .setDestinationInExternalFilesDir(activity, Environment.DIRECTORY_DOWNLOADS, "rush-flix-update.apk")
-            .setAllowedOverMetered(true)
-            .setAllowedOverRoaming(false);
-
-        downloadId = dm.enqueue(request);
-        postMessage("{\"type\":\"rushflix_update_progress\",\"percent\":0,\"downloaded\":0,\"total\":0}");
-        startPolling(dm);
+        final int my = ++token;
+        currentUrl = url;
+        postMessage(progressJson(0, 0, false));
+        new Thread(() -> run(url, dir, my), "apk-update").start();
     }
 
-    private void startPolling(DownloadManager dm) {
-        pollRunnable = new Runnable() {
-            @Override
-            public void run() {
-                if (downloadId == -1) return;
-
-                DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
-                Cursor cursor = dm.query(query);
-                if (cursor == null) return;
-
-                if (cursor.moveToFirst()) {
-                    int statusCol = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
-                    int bytesCol = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR);
-                    int totalCol = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES);
-                    int reasonCol = cursor.getColumnIndex(DownloadManager.COLUMN_REASON);
-
-                    int status = cursor.getInt(statusCol);
-                    long downloaded = cursor.getLong(bytesCol);
-                    long total = cursor.getLong(totalCol);
-                    int reason = cursor.getInt(reasonCol);
-
-                    cursor.close();
-
-                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                        downloadId = -1;
-                        stopPolling();
-                        triggerInstall();
-                        return;
-                    }
-
-                    if (status == DownloadManager.STATUS_FAILED) {
-                        downloadId = -1;
-                        stopPolling();
-                        String msg = reasonToString(reason);
-                        postMessage("{\"type\":\"rushflix_update_error\",\"message\":\"" + escape(msg) + "\"}");
-                        return;
-                    }
-
-                    int percent = (total > 0) ? (int) (downloaded * 100 / total) : 0;
-                    postMessage("{\"type\":\"rushflix_update_progress\",\"percent\":" + percent +
-                        ",\"downloaded\":" + downloaded + ",\"total\":" + total + "}");
-
-                    handler.postDelayed(this, 500);
+    private void run(String url, File dir, int my) {
+        File part = new File(dir, APK_NAME + ".part");
+        File apk = new File(dir, APK_NAME);
+        part.delete();
+        apk.delete();
+        long have = 0, total = -1, lastPost = 0;
+        int failures = 0;
+        while (true) {
+            if (my != token) return;
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(url).openConnection();
+                c.setConnectTimeout(15000);
+                c.setReadTimeout(20000);
+                c.setInstanceFollowRedirects(true); // GitHub → its file server
+                c.setRequestProperty("Accept-Encoding", "identity");
+                if (have > 0) c.setRequestProperty("Range", "bytes=" + have + "-");
+                int code = c.getResponseCode();
+                boolean append;
+                if (code == HttpURLConnection.HTTP_PARTIAL && have > 0) {
+                    append = true;
+                    long t = totalFromContentRange(c.getHeaderField("Content-Range"));
+                    if (t > 0) total = t;
+                } else if (code == HttpURLConnection.HTTP_OK) {
+                    append = false; // server ignored the range: start the file again
+                    have = 0;
+                    total = c.getContentLengthLong();
+                } else if (code == 416 && total > 0 && have >= total) {
+                    break; // already have it all
                 } else {
-                    cursor.close();
-                    handler.postDelayed(this, 500);
+                    throw new IOException("Server replied " + code);
                 }
+                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(part, append)) {
+                    byte[] buf = new byte[64 * 1024];
+                    int n;
+                    while ((n = in.read(buf)) != -1) {
+                        if (my != token) return;
+                        out.write(buf, 0, n);
+                        have += n;
+                        failures = 0; // progress made: the failure count starts over
+                        long now = System.currentTimeMillis();
+                        if (now - lastPost >= PROGRESS_EVERY_MS) {
+                            lastPost = now;
+                            postMessage(progressJson(have, total, false));
+                        }
+                    }
+                }
+                if (total <= 0 || have >= total) break;
+                throw new IOException("Connection closed early");
+            } catch (IOException e) {
+                if (my != token) return;
+                failures++;
+                Log.w(TAG, "download interrupted at " + have + " bytes (" + failures + "/" + MAX_FAILURES + ")", e);
+                if (failures >= MAX_FAILURES) {
+                    currentUrl = null;
+                    postMessage("{\"type\":\"rushflix_update_error\",\"message\":\"" +
+                        escape("Network error — " + e.getMessage()) + "\"}");
+                    return;
+                }
+                postMessage(progressJson(have, total, true));
+                try { Thread.sleep(Math.min(2000L * failures, 10000L)); } catch (InterruptedException ie) { return; }
+            } finally {
+                if (c != null) c.disconnect();
             }
-        };
-        handler.post(pollRunnable);
-    }
-
-    private void stopPolling() {
-        if (pollRunnable != null) {
-            handler.removeCallbacks(pollRunnable);
-            pollRunnable = null;
         }
+        if (my != token) return;
+        if (!part.renameTo(apk)) {
+            currentUrl = null;
+            postMessage("{\"type\":\"rushflix_update_error\",\"message\":\"Storage error\"}");
+            return;
+        }
+        handler.post(() -> {
+            if (my != token) return;
+            currentUrl = null;
+            triggerInstall(apk);
+        });
     }
 
-    private void triggerInstall() {
-        File apkFile = new File(
-            activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
-            "rush-flix-update.apk");
+    // "bytes 100-999/1000" → 1000
+    private static long totalFromContentRange(String v) {
+        if (v == null) return -1;
+        int slash = v.lastIndexOf('/');
+        if (slash < 0) return -1;
+        try { return Long.parseLong(v.substring(slash + 1).trim()); } catch (NumberFormatException e) { return -1; }
+    }
 
+    private static String progressJson(long have, long total, boolean retrying) {
+        int percent = total > 0 ? (int) (have * 100 / total) : 0;
+        return "{\"type\":\"rushflix_update_progress\",\"percent\":" + percent +
+            ",\"downloaded\":" + have + ",\"total\":" + Math.max(0, total) + ",\"retrying\":" + retrying + "}";
+    }
+
+    private void triggerInstall(File apkFile) {
         if (!apkFile.exists()) {
             postMessage("{\"type\":\"rushflix_update_error\",\"message\":\"APK file not found after download\"}");
             return;
@@ -174,19 +207,7 @@ public class ApkUpdaterPlugin {
         webView.post(() -> webView.evaluateJavascript(js, null));
     }
 
-    private String reasonToString(int reason) {
-        switch (reason) {
-            case DownloadManager.ERROR_INSUFFICIENT_SPACE: return "Insufficient storage space";
-            case DownloadManager.ERROR_FILE_ERROR: return "Storage error";
-            case DownloadManager.ERROR_HTTP_DATA_ERROR: return "Network data error";
-            case DownloadManager.ERROR_UNHANDLED_HTTP_CODE: return "Unexpected server response";
-            case DownloadManager.ERROR_TOO_MANY_REDIRECTS: return "Too many redirects";
-            case DownloadManager.ERROR_CANNOT_RESUME: return "Download cannot be resumed";
-            default: return "Download failed (code " + reason + ")";
-        }
-    }
-
-    private String escape(String s) {
-        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    private static String escape(String s) {
+        return String.valueOf(s).replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ");
     }
 }

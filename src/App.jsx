@@ -24,6 +24,7 @@ const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const LiveTVPage = lazy(() => import("./pages/LiveTVPage"));
 const BrowsePage = lazy(() => import("./pages/BrowsePage"));
 const PlatformsPage = lazy(() => import("./pages/PlatformsPage"));
+const YouTubePage = lazy(() => import("./pages/YouTubePage"));
 
 export default function App() {
   // ── webOS back button remap (keyCode 461 → Escape, dispatched on document) ─
@@ -707,6 +708,7 @@ export default function App() {
                 onShowMore={(browse) => navigate("browse", browse)}
               />
             )}
+            {page === "youtube" && <YouTubePage />}
             {page === "history" && (
               <LibraryPage
                 history={history}

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: the YouTube sign-in never leaves the device — not in cloud
+     backups, not in device-to-device transfers. The engine keeps the accounts in
+     MediaServiceCache.xml (plus its own settings files). -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="com.liskovsoft.sharedutils.prefs.GlobalPreferences.xml" />
+        <exclude domain="sharedpref" path="MediaServiceCache.xml" />
+        <exclude domain="sharedpref" path="yt_service_prefs.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="com.liskovsoft.sharedutils.prefs.GlobalPreferences.xml" />
+        <exclude domain="sharedpref" path="MediaServiceCache.xml" />
+        <exclude domain="sharedpref" path="yt_service_prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>

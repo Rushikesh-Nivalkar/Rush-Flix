@@ -55,7 +55,7 @@ export function channelGenres(group) {
 }
 
 // Most-watched kinds first, niche ones later, then anything unknown A–Z, "Other" last.
-export const GENRE_ORDER = [
+const GENRE_ORDER = [
   "News", "Entertainment", "Movies", "Series", "Sports", "Kids", "Animation", "Music",
   "Documentary", "Comedy", "Family", "Lifestyle", "Cooking", "Travel", "Outdoor", "Science",
   "Education", "Business", "Culture", "Classic", "Religious", "Weather", "Auto", "Shop",
@@ -122,7 +122,7 @@ export function languageLabel(code) {
 }
 
 // Channel → its language names (["Hindi", "English"]); [] when unknown.
-export function channelLanguageNames(channel, langMap) {
+function channelLanguageNames(channel, langMap) {
   const out = [];
   for (const code of langMap?.[channel.tvgId] || []) {
     const n = languageLabel(code);

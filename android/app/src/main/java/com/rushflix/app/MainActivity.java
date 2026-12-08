@@ -1170,6 +1170,12 @@ public class MainActivity extends BridgeActivity {
         webView.addJavascriptInterface(new RushFlixBridge(), "RushFlixBridge");
         // Register APK updater — JS calls window.RushFlixUpdater.downloadAndInstall(url)
         webView.addJavascriptInterface(new ApkUpdaterPlugin(this, webView), "RushFlixUpdater");
+        // YouTube (SmartTube's engine) — src/utils/youtube.js
+        try {
+            webView.addJavascriptInterface(new YouTubeBridge(this, webView), "RushFlixYouTube");
+        } catch (Throwable e) {
+            Log.e(TAG, "YouTube engine unavailable", e);
+        }
 
         adBlocker.loadAsync(this);
         setupOverlayWebView(webView);

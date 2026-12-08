@@ -385,6 +385,28 @@ export function pinInRow(el, durationMs) {
   return () => cancelAnimationFrame(raf);
 }
 
+// After choosing a menu item: close the side menu at once (it stays open while
+// it holds focus) and put the cursor on the new page — like pressing Right.
+// Waits for the page to render; leaves focus alone if the page (or a dialog it
+// opened, e.g. Search) already took it. Text boxes are skipped so the on-screen
+// keyboard doesn't pop up by itself.
+export function leaveMenuToPage() {
+  const nav = document.querySelector(".tv-navbar");
+  if (nav?.contains(document.activeElement)) document.activeElement.blur();
+  let tries = 0;
+  const step = () => {
+    const navNow = document.querySelector(".tv-navbar");
+    const active = document.activeElement;
+    if (active && active !== document.body) return; // page / dialog / user moved it already
+    const el = getFocusableElements().find(
+      (x) => !navNow?.contains(x) && !/^(INPUT|TEXTAREA|SELECT)$/.test(x.tagName),
+    );
+    if (el) focusAndShow(el);
+    else if (++tries < 20) setTimeout(step, 100);
+  };
+  setTimeout(step, 80);
+}
+
 // Focus an element from code (e.g. restoring focus after Back) and scroll it
 // into view the same way a remote press would.
 export function focusAndShow(el) {

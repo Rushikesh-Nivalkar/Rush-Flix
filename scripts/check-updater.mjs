@@ -131,6 +131,7 @@ console.log(`  apkUrl: ${apkUrl}`);
 console.log(`  ipkUrl: ${ipkUrl}`);
 if (latest !== expected) fail(`expected ${expected}, the app sees ${latest}.`);
 if (!apkUrl) fail(`release ${latest} has no Rush-Flix_V${latest.slice(1)}.apk asset.`);
-if (!ipkUrl) fail(`release ${latest} has no Rush-Flix_V${latest.slice(1)}.ipk asset.`);
-console.log(`✓ check:updater passed — the in-app update check finds ${expected} with APK + IPK.`);
+// LG webOS is paused (v3.0.0+): releases ship the Android APK only.
+if (!ipkUrl) console.log(`  (no IPK — LG webOS builds are paused)`);
+console.log(`✓ check:updater passed — the in-app update check finds ${expected} with the APK.`);
 process.exit(0);

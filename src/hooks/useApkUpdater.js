@@ -9,6 +9,7 @@ export function useApkUpdater() {
   const [downloaded, setDownloaded] = useState(0);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState(null);
+  const [retrying, setRetrying] = useState(false); // connection dropped, Android is re-trying
 
   useEffect(() => {
     function onMessage(e) {
@@ -20,6 +21,7 @@ export function useApkUpdater() {
           setPercent(d.percent ?? 0);
           setDownloaded(d.downloaded ?? 0);
           setTotal(d.total ?? 0);
+          setRetrying(!!d.retrying);
           break;
         case "rushflix_update_complete":
           setState("installing");
@@ -58,5 +60,5 @@ export function useApkUpdater() {
     setError(null);
   }, []);
 
-  return { state, percent, downloaded, total, error, download, cancel, reset };
+  return { state, percent, downloaded, total, error, retrying, download, cancel, reset };
 }
