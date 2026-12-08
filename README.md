@@ -1,3 +1,5 @@
+<p align="center"><img src="src/assets/brand/rushflix-lockup.png" alt="Rush Flix" width="360"></p>
+
 # Rush Flix
 
 [![Latest release](https://img.shields.io/github/v/release/Rushikesh-Nivalkar/Rush-Flix?style=for-the-badge)](https://github.com/Rushikesh-Nivalkar/Rush-Flix/releases/latest)
