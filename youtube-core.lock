@@ -1,0 +1,14 @@
+# Synced from rush-youtube-core - do not edit the synced files in this app.
+core 1.3.0
+synced 2026-12-08 19:06
+5CF5C70239A5CDEB  android/app/src/main/java/com/rush/youtube/YouTubeBridge.java
+46FBE604BCB21F8F  android/app/src/main/java/com/rush/youtube/YouTubePlayerActivity.java
+554CDA3A363BE1CE  android/app/libs/youtube/commons-io.aar
+A45ACE9CD06FC111  android/app/libs/youtube/ENGINE.txt
+4B7A583B2021B59D  android/app/libs/youtube/j2v8.aar
+8E3CFC52890FEAE6  android/app/libs/youtube/LICENSE-SmartTube.txt
+1406D21C7775BD8B  android/app/libs/youtube/mediaserviceinterfaces.aar
+DB0CB99AD729EF05  android/app/libs/youtube/sharedutils.aar
+E3FA5F1AA57BDF59  android/app/libs/youtube/youtubeapi.aar
+7169EC1E0E19B34D  src/youtube-core/youtube.js
+6FEF866D68E4B523  android/app/youtube-core.gradle

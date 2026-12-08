@@ -1,4 +1,5 @@
-package com.rushflix.app;
+// SYNCED FROM rush-youtube-core - edit it there, then run its scripts\sync-to-app.ps1.
+package com.rush.youtube;
 
 import android.net.Uri;
 import android.os.Bundle;
@@ -65,9 +66,6 @@ public class YouTubePlayerActivity extends AppCompatActivity {
         view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility -> {
             if (visibility != View.VISIBLE) navigating = false;
         });
-        setContentView(view);
-        hideSystemBars();
-
         queue = getIntent().getStringArrayExtra(EXTRA_QUEUE);
         String videoId;
         if (queue != null && queue.length > 0) {
@@ -79,7 +77,189 @@ public class YouTubePlayerActivity extends AppCompatActivity {
             videoId = getIntent().getStringExtra(EXTRA_VIDEO_ID);
         }
         if (videoId == null) { finish(); return; }
+
+        buildLayout();
         load(videoId, queueIndex, true);
+    }
+
+    // ── Layout ──────────────────────────────────────────────────────────────
+    // Landscape: the video fills the screen (always on a TV: Rush Flix's manifest
+    // locks the player to landscape). Portrait (a phone app that lets the player
+    // rotate, like Rush-Tube): the video at the top in 16:9, the title, channel,
+    // views and description below; the fullscreen button or turning the phone
+    // switches to landscape. Shorts fill the screen either way.
+    private android.widget.LinearLayout root;
+    private android.widget.ScrollView details;
+    private android.widget.TextView titleView, metaView, descView;
+    private boolean canRotate;
+
+    private void buildLayout() {
+        int req = getRequestedOrientation();
+        canRotate = req != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            && req != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            && req != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
+
+        root = new android.widget.LinearLayout(this);
+        root.setOrientation(android.widget.LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFF000000);
+        root.addView(view, new android.widget.LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+
+        float dp = getResources().getDisplayMetrics().density;
+        int pad = Math.round(16 * dp);
+        android.widget.LinearLayout col = new android.widget.LinearLayout(this);
+        col.setOrientation(android.widget.LinearLayout.VERTICAL);
+        col.setPadding(pad, Math.round(12 * dp), pad, pad);
+        titleView = text(18, 0xFFFFFFFF, true);
+        metaView = text(13, 0xB3FFFFFF, false);
+        metaView.setPadding(0, Math.round(6 * dp), 0, Math.round(14 * dp));
+        descView = text(14, 0xD9FFFFFF, false);
+        descView.setLineSpacing(0, 1.25f);
+        descView.setAutoLinkMask(android.text.util.Linkify.WEB_URLS);
+        descView.setLinkTextColor(0xFF00B8F0);
+        col.addView(titleView); col.addView(metaView); col.addView(descView);
+        details = new android.widget.ScrollView(this);
+        details.addView(col);
+        root.addView(details, new android.widget.LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        setContentView(root);
+
+        // Shorts (phone and TV alike): a feed with no player controls.
+        if (shorts) setupShorts();
+        // Phone: the fullscreen button flips between the two layouts.
+        if (canRotate && !shorts) {
+            view.setFullscreenButtonClickListener(full -> {
+                setRequestedOrientation(full
+                    ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
+                // Back to following the phone's rotation once it's held that way.
+                ticker.postDelayed(() -> { if (!closed) setRequestedOrientation(
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER); }, 2500);
+            });
+        }
+        // Keep the video clear of the status and navigation bars in portrait.
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
+            androidx.core.graphics.Insets bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());
+            boolean portrait = isPortraitLayout();
+            v.setPadding(0, portrait ? bars.top : 0, 0, portrait ? bars.bottom : 0);
+            return insets;
+        });
+        applyLayout();
+    }
+
+    // ── Shorts ──────────────────────────────────────────────────────────────
+    // One behaviour everywhere, no player controls:
+    //   phone: swipe up = next Short, swipe down = previous, tap = pause / play
+    //   TV:    Down = next, Up = previous, OK = pause / play (dispatchKeyEvent)
+    // A play icon shows in the middle while paused.
+    private android.widget.ImageView pausedIcon;
+
+    private void togglePause() {
+        if (player == null) return;
+        if (player.isPlaying()) player.pause(); else player.play();
+        if (pausedIcon != null) pausedIcon.setVisibility(player.getPlayWhenReady() ? View.GONE : View.VISIBLE);
+    }
+
+    private void setupShorts() {
+        view.setUseController(false);
+        view.setShowBuffering(PlayerView.SHOW_BUFFERING_ALWAYS);
+        float dp = getResources().getDisplayMetrics().density;
+        pausedIcon = new android.widget.ImageView(this);
+        pausedIcon.setImageResource(android.R.drawable.ic_media_play);
+        pausedIcon.setAlpha(0.85f);
+        pausedIcon.setVisibility(View.GONE);
+        int size = Math.round(72 * dp);
+        view.getOverlayFrameLayout().addView(pausedIcon,
+            new android.widget.FrameLayout.LayoutParams(size, size, android.view.Gravity.CENTER));
+
+        final float minSwipe = 60 * dp;
+        final android.view.GestureDetector gestures = new android.view.GestureDetector(this,
+            new android.view.GestureDetector.SimpleOnGestureListener() {
+                @Override public boolean onDown(android.view.MotionEvent e) { return true; }
+
+                @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e) {
+                    togglePause();
+                    return true;
+                }
+
+                @Override public boolean onFling(android.view.MotionEvent e1, android.view.MotionEvent e2, float vx, float vy) {
+                    if (e1 == null || e2 == null) return false;
+                    float dy = e2.getY() - e1.getY(), dx = e2.getX() - e1.getX();
+                    if (Math.abs(dy) < Math.abs(dx) || Math.abs(dy) < minSwipe) return false;
+                    moveShort(dy < 0 ? 1 : -1); // finger moved up → next
+                    return true;
+                }
+            });
+        view.setOnTouchListener((v, e) -> {
+            gestures.onTouchEvent(e);
+            if (e.getAction() == android.view.MotionEvent.ACTION_UP) v.performClick();
+            return true;
+        });
+    }
+
+    private android.widget.TextView text(int sp, int color, boolean bold) {
+        android.widget.TextView t = new android.widget.TextView(this);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        t.setTextIsSelectable(false);
+        return t;
+    }
+
+    private boolean isPortraitLayout() {
+        return canRotate && !shorts
+            && getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT;
+    }
+
+    private void applyLayout() {
+        boolean portrait = isPortraitLayout();
+        android.widget.LinearLayout.LayoutParams lp = (android.widget.LinearLayout.LayoutParams) view.getLayoutParams();
+        if (portrait) {
+            lp.height = Math.round(getResources().getDisplayMetrics().widthPixels * 9f / 16f);
+            lp.weight = 0;
+            details.setVisibility(View.VISIBLE);
+            showSystemBars();
+        } else {
+            lp.height = android.view.ViewGroup.LayoutParams.MATCH_PARENT;
+            lp.weight = 1;
+            details.setVisibility(View.GONE);
+            hideSystemBars();
+        }
+        view.setLayoutParams(lp);
+        if (canRotate && !shorts) view.setFullscreenButtonState(!portrait);
+        androidx.core.view.ViewCompat.requestApplyInsets(root);
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration c) {
+        super.onConfigurationChanged(c);
+        if (root != null) applyLayout();
+    }
+
+    // Title, channel · views · date, description (shown under the video in portrait).
+    private void showDetails(MediaItemFormatInfo info) {
+        if (titleView == null) return;
+        String title = info.getTitle();
+        if (title == null || title.isEmpty()) title = getIntent().getStringExtra(EXTRA_TITLE);
+        titleView.setText(title != null ? title : "");
+        java.util.List<String> meta = new java.util.ArrayList<>();
+        if (info.getAuthor() != null && !info.getAuthor().isEmpty()) meta.add(info.getAuthor());
+        String views = viewsText(info.getViewCount());
+        if (views != null) meta.add(views);
+        if (info.getUploadDate() != null && !info.getUploadDate().isEmpty()) meta.add(info.getUploadDate());
+        metaView.setText(android.text.TextUtils.join("  ·  ", meta));
+        descView.setText(info.getDescription() != null ? info.getDescription() : "");
+        details.scrollTo(0, 0);
+    }
+
+    static String viewsText(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        try {
+            long n = Long.parseLong(raw.trim());
+            return java.text.NumberFormat.getIntegerInstance(java.util.Locale.getDefault()).format(n) + (n == 1 ? " view" : " views");
+        } catch (NumberFormatException e) {
+            return raw.trim();
+        }
     }
 
     // Fetches the streams for a video on a background thread, then plays it.
@@ -188,6 +368,8 @@ public class YouTubePlayerActivity extends AppCompatActivity {
         player.play();
         this.videoId = videoId;
         this.live = info.isLive();
+        showDetails(info);
+        if (pausedIcon != null) pausedIcon.setVisibility(View.GONE); // a new Short starts playing
         if (!live) loadSponsorSegments(videoId);
         ticker.postDelayed(sponsorTick, SPONSOR_EVERY_MS);
         reportHistory();
@@ -425,8 +607,8 @@ public class YouTubePlayerActivity extends AppCompatActivity {
     // ── Remote ──────────────────────────────────────────────────────────────
     // Videos: Left / Right = 10 s back / forward, OK = pause / play,
     //         Up / Down = open the controls (then the remote moves around them).
-    // Shorts: Up / Down = previous / next Short, OK = pause / play,
-    //         Left / Right = open the controls.
+    // Shorts: Up / Down = previous / next Short, OK = pause / play; no controls
+    //         (Left / Right do nothing) — the same feed as swiping on a phone.
     // While moving around the controls OK selects the focused button and Back
     // closes the controls; once they hide, the keys above apply again.
     private boolean navigating = false;
@@ -457,11 +639,14 @@ public class YouTubePlayerActivity extends AppCompatActivity {
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
             case KeyEvent.KEYCODE_NUMPAD_ENTER:
-                if (e.getRepeatCount() == 0) { if (player.isPlaying()) player.pause(); else player.play(); }
+                if (e.getRepeatCount() == 0) {
+                    if (shorts) togglePause();
+                    else if (player.isPlaying()) player.pause(); else player.play();
+                }
                 return handled(code);
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (shorts) return openControls(code);
+                if (shorts) return handled(code); // no controls in Shorts
                 if (code == KeyEvent.KEYCODE_DPAD_LEFT) player.seekBack(); else player.seekForward();
                 view.showController(); // shows where you are; keys still seek until Up / Down
                 return handled(code);
@@ -490,6 +675,11 @@ public class YouTubePlayerActivity extends AppCompatActivity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
             | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
             | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+
+    // Portrait on a phone: status and navigation bars stay visible (light icons on black).
+    private void showSystemBars() {
+        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
     }
 
     @Override

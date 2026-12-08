@@ -1,4 +1,4 @@
-﻿YouTube engine for Rush Flix — built from SmartTube (MIT licence, (c) Yuriy Liskov)
+YouTube engine for the Rush apps - built from SmartTube (MIT licence, (c) yuliskov)
 https://github.com/yuliskov/SmartTube  (with its submodules MediaServiceCore + SharedModules)
 
 SmartTube        000488b342c80b2c781759e58b131eda8dd0ef99
@@ -6,4 +6,4 @@ MediaServiceCore 87efb0a6f763fa60caf8ee9db11c98b486608305
 SharedModules    3ba376dd50714984705314680d9a28a24c06a96d
 Built            2026-12-07 with Java 17, Gradle 7.5 (SmartTube's own build), flavour "ststable"
 
-Update: run scripts\update-youtube-engine.ps1 (rebuilds these .aar files from D:\dev\smarttube-engine).
+Update: rush-youtube-core\scripts\update-youtube-engine.ps1, then sync-to-app.ps1 for each app.

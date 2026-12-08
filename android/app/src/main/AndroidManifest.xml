@@ -30,9 +30,9 @@
 
         </activity>
 
-        <!-- YouTube player (YouTubeBridge.play) -->
+        <!-- YouTube player (shared rush-youtube-core; YouTubeBridge.play) -->
         <activity
-            android:name=".YouTubePlayerActivity"
+            android:name="com.rush.youtube.YouTubePlayerActivity"
             android:theme="@style/AppTheme.NoActionBar"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation"
             android:screenOrientation="sensorLandscape"

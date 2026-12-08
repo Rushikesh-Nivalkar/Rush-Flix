@@ -77,6 +77,7 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
    - `android/app/build.gradle` → `versionCode` (+1) and `versionName`
    - `src/utils/updateChecker.js` → fallback `APP_VERSION`
 3. Run the tests: `npm test` (Vitest, `tests/`). They also fail if the version numbers above disagree, and they run `PLAYER_SCRIPT` from `MainActivity.java` in a fake page, so a broken quote in the Java string shows up here.
+   Check the YouTube core copy matches the shared core: `powershell -File ..\rush-youtube-core\scripts\sync-to-app.ps1 -App . -Check` (see [YouTube](#youtube-shared-rush-youtube-core)).
 4. Refresh the ad blocklist: `npm run update:blocklist` (the lists in `SOURCES` + `scripts/adblock-custom.txt` → `android/app/src/main/assets/adblock/domains.txt`; commit it). HaGeZi Pro must download; an extra list that fails is skipped with a `! skipped` warning — check the output.
 5. Build the APK (clean) as above (all four ABIs; never pass `-PtestAbi`, that's for emulator test builds only). If Gradle fails, **don't** reuse whatever APK is left in `build/outputs`. It's the previous version.
 6. Verify the APK: signature SHA-256 starts `63cfea24`; `aapt2 dump badging` shows the new `versionCode`.
@@ -146,6 +147,18 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
   - `PLAYER_SCRIPT` looks for puzzle / human-check text in every frame for ~60 s (stops once a video exists) and calls `RushFlixProgress.puzzle(host, path, thirdPartyHosts, text)`: no query strings. Java keeps the last 5 in the app's `localStorage` (`rushflix_player_diag`) and, on TVs (leanback), brings the pointer up. Bug reports from Settings → Feedback include them (`src/utils/playerDiag.js`), then the log is cleared. If the host is an ad network, add it to `scripts/adblock-custom.txt`.
 
 - **Resume / start over** (Android only: LG's plain iframe can't seek). Movies: part-watched shows Resume + Start from beginning. Episodes: OK on a part-watched one opens `ResumeDialog` (`[data-nav-trap]` keeps tvNav inside it; Back closes it via `window.__dialogClose` or its key listener). Finished titles always start at 0. `fromStart` passes position 0 to `TVPlayer`. Cineby keeps its own movie position (`vs_mov_{id}` in localStorage) and resumes from it, so `PLAYER_SCRIPT` wipes those keys at document start; the app's saved time (`seek_abs`) is the only resume source. Episodes opened by direct URL don't self-resume.
+
+### YouTube (shared `rush-youtube-core`)
+
+The YouTube engine (SmartTube's, MIT), the native player and the JS bridge are shared with **Rush-Tube** and live in the `rush-youtube-core` project next to this one. This repo holds a **synced copy**; never edit these files here:
+
+- `android/app/src/main/java/com/rush/youtube/` (`YouTubeBridge` → `window.RushYouTube`, `YouTubePlayerActivity`)
+- `android/app/libs/youtube/` (engine `.aar` files, `ENGINE.txt`, `LICENSE-SmartTube.txt`)
+- `android/app/youtube-core.gradle` (engine dependencies, OkHttp 3.12.13 pin, compressed native libs; applied at the end of `build.gradle`)
+- `src/youtube-core/youtube.js` (JS helpers)
+- `youtube-core.lock` (core version + file hashes)
+
+To change any of it: edit `rush-youtube-core`, bump its `CORE_VERSION`, run `rush-youtube-core\scripts\sync-to-app.ps1 -App <app>` for Rush Flix **and** Rush-Tube, then test both. Rush Flix's own part is the YouTube page (`src/pages/YouTubePage.jsx`), the player's manifest entry and the backup rules.
 
 ### TV navigation (`src/utils/tvNav.js`)
 - Row-based: focusables are grouped into rows by vertical centre; Left/Right within a row, Up/Down to the nearest item of the next row.

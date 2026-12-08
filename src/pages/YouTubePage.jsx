@@ -6,7 +6,7 @@ import {
   youtubeAvailable, ytHome, ytTrending, ytSearch, ytPlay, ytPlayShorts, formatDuration,
   ytSubscriptions, ytHistory, ytLibrary, ytAccount, ytSelectAccount, ytSignOut, ytSignIn,
   ytSection, ytChannel,
-} from "../utils/youtube";
+} from "../youtube-core/youtube";
 
 // YouTube page (Android app). Guests: Home, the topic sections and search.
 // Signed in (TV code, kept on this device only) adds Subscriptions, Channels,

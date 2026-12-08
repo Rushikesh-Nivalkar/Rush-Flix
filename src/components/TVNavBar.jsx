@@ -1,5 +1,5 @@
 import { HomeIcon, SearchIcon, HistoryIcon, SettingsIcon, LiveIcon, PlatformsIcon, VideoPlayIcon } from "./Icons";
-import { youtubeAvailable } from "../utils/youtube";
+import { youtubeAvailable } from "../youtube-core/youtube";
 import { leaveMenuToPage } from "../utils/tvNav";
 import RushFlixLogo from "./RushFlixLogo";
 

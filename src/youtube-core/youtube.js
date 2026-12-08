@@ -1,15 +1,17 @@
-// YouTube inside Rush Flix — Android app only. The work is done natively by
-// SmartTube's engine (MIT; android/app/libs/youtube, YouTubeBridge.java): it
-// talks to YouTube directly, so there are no ads. LG / browser: not available.
+// SYNCED FROM rush-youtube-core - edit it there, then run its scripts\sync-to-app.ps1.
+// YouTube for the Rush apps (Rush Flix, Rush-Tube) — Android only. The work is
+// done natively by SmartTube's engine (MIT; android/app/libs/youtube,
+// com.rush.youtube.YouTubeBridge → window.RushYouTube): it talks to YouTube
+// directly, so there are no ads. In a browser / on LG: not available.
 
-export const youtubeAvailable = () => typeof window !== "undefined" && !!window.RushFlixYouTube;
+export const youtubeAvailable = () => typeof window !== "undefined" && !!window.RushYouTube;
 
 let seq = 0;
 function call(method, ...args) {
   return new Promise((resolve, reject) => {
-    const bridge = typeof window !== "undefined" ? window.RushFlixYouTube : null;
+    const bridge = typeof window !== "undefined" ? window.RushYouTube : null;
     if (!bridge || typeof bridge[method] !== "function") {
-      reject(new Error("YouTube is available in the Rush Flix Android app."));
+      reject(new Error("YouTube is available in the Android app."));
       return;
     }
     const id = `y${Date.now()}_${++seq}`;
@@ -47,9 +49,9 @@ export const ytSignOut = () => call("signOut");
 // renewed while waiting), then { type: "signed" } or { type: "error", message }.
 // Returns a cancel function.
 export function ytSignIn(onEvent) {
-  const bridge = typeof window !== "undefined" ? window.RushFlixYouTube : null;
+  const bridge = typeof window !== "undefined" ? window.RushYouTube : null;
   if (!bridge || typeof bridge.signInStart !== "function") {
-    onEvent({ type: "error", message: "Sign-in is available in the Rush Flix Android app." });
+    onEvent({ type: "error", message: "Sign-in is available in the Android app." });
     return () => {};
   }
   const handler = (e) => { if (window.__rfYtSignIn === handler) onEvent(e); };
@@ -62,7 +64,7 @@ export function ytSignIn(onEvent) {
 }
 
 export function ytPlay(video) {
-  const yt = window.RushFlixYouTube;
+  const yt = window.RushYouTube;
   try {
     // playAt also passes YouTube's "% watched" so the player can resume from it.
     if (typeof yt?.playAt === "function") yt.playAt(video.videoId, video.title || "", Math.round(video.percent || 0));
@@ -72,7 +74,7 @@ export function ytPlay(video) {
 
 // Shorts: hand the player the whole row so Up / Down moves to the next / previous Short.
 export function ytPlayShorts(videos, index) {
-  const yt = window.RushFlixYouTube;
+  const yt = window.RushYouTube;
   try {
     if (typeof yt?.playShorts === "function") yt.playShorts(JSON.stringify(videos.map((v) => v.videoId)), index);
     else ytPlay(videos[index]);

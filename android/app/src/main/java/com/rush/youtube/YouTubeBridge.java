@@ -1,5 +1,7 @@
-package com.rushflix.app;
+// SYNCED FROM rush-youtube-core - edit it there, then run its scripts\sync-to-app.ps1.
+package com.rush.youtube;
 
+import android.app.Activity;
 import android.content.Intent;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
@@ -23,18 +25,18 @@ import java.util.concurrent.Executors;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-// YouTube for the Rush Flix screens (src/utils/youtube.js → window.RushFlixYouTube).
+// YouTube for the app's screens (src/youtube-core/youtube.js → window.RushYouTube).
 // The work is done by SmartTube's engine (MediaServiceCore, MIT — libs/youtube):
 // it talks to YouTube directly, so there are no ads. Every call runs on a
 // background thread and answers via window.__rfYt[id](ok, json).
-final class YouTubeBridge {
+public final class YouTubeBridge {
     private static final String TAG = "YouTubeBridge";
-    private final MainActivity activity;
+    private final Activity activity;
     private final WebView web;
     private final ExecutorService pool = Executors.newFixedThreadPool(3);
     private volatile Disposable signInJob;
 
-    YouTubeBridge(MainActivity activity, WebView web) {
+    public YouTubeBridge(Activity activity, WebView web) {
         this.activity = activity;
         this.web = web;
         // The engine keeps its settings / sign-in in Android preferences.
