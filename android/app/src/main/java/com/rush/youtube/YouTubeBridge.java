@@ -41,6 +41,8 @@ public final class YouTubeBridge {
         this.web = web;
         // The engine keeps its settings / sign-in in Android preferences.
         GlobalPreferences.instance(activity.getApplicationContext());
+        // Load YouTube's player script now, not when the first video is opened.
+        StreamCache.warmUp();
         // Start the engine now so the saved sign-in is restored while the app
         // starts up (it only restores once the sign-in service first exists).
         pool.execute(() -> {
@@ -297,6 +299,7 @@ public final class YouTubeBridge {
     @JavascriptInterface
     public void playAt(String videoId, String title, int percentWatched) {
         if (videoId == null || !videoId.matches("[A-Za-z0-9_-]{6,20}")) return;
+        StreamCache.prefetch(videoId); // fetch while the player screen opens
         activity.runOnUiThread(() -> {
             Intent i = new Intent(activity, YouTubePlayerActivity.class);
             i.putExtra(YouTubePlayerActivity.EXTRA_VIDEO_ID, videoId);
@@ -322,6 +325,7 @@ public final class YouTubeBridge {
         if (ids.isEmpty()) return;
         String[] queue = ids.toArray(new String[0]);
         int start = Math.max(0, Math.min(queue.length - 1, index));
+        StreamCache.prefetch(queue[start]); // fetch while the player screen opens
         activity.runOnUiThread(() -> {
             Intent i = new Intent(activity, YouTubePlayerActivity.class);
             i.putExtra(YouTubePlayerActivity.EXTRA_QUEUE, queue);

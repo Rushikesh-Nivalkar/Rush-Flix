@@ -152,13 +152,13 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
 
 The YouTube engine (SmartTube's, MIT), the native player and the JS bridge are shared with **Rush-Tube** and live in the `rush-youtube-core` project next to this one. This repo holds a **synced copy**; never edit these files here:
 
-- `android/app/src/main/java/com/rush/youtube/` (`YouTubeBridge` → `window.RushYouTube`, `YouTubePlayerActivity`)
-- `android/app/libs/youtube/` (engine `.aar` files, `ENGINE.txt`, `LICENSE-SmartTube.txt`)
+- `android/app/src/main/java/com/rush/youtube/` (`YouTubeBridge` → `window.RushYouTube`, `YouTubePlayerActivity` on SmartTube's ExoPlayer 2.10 fork with SABR, `StreamCache`, `PlaybackService` for phone background play, SABR / DASH error policies)
+- `android/app/libs/youtube/` (engine and player `.aar` files, `ENGINE.txt`, `LICENSE-SmartTube.txt`, `LICENSE-ExoPlayer.txt`)
 - `android/app/youtube-core.gradle` (engine dependencies, OkHttp 3.12.13 pin, compressed native libs; applied at the end of `build.gradle`)
 - `src/youtube-core/youtube.js` (JS helpers)
 - `youtube-core.lock` (core version + file hashes)
 
-To change any of it: edit `rush-youtube-core`, bump its `CORE_VERSION`, run `rush-youtube-core\scripts\sync-to-app.ps1 -App <app>` for Rush Flix **and** Rush-Tube, then test both. Rush Flix's own part is the YouTube page (`src/pages/YouTubePage.jsx`), the player's manifest entry and the backup rules.
+To change any of it: edit `rush-youtube-core`, bump its `CORE_VERSION`, run `rush-youtube-core\scripts\sync-to-app.ps1 -App <app>` for Rush Flix **and** Rush-Tube, then test both. Rush Flix's own part is the YouTube page (`src/pages/YouTubePage.jsx`), the player's manifest entry (landscape; picture-in-picture + the `PlaybackService` for phones — the player turns both off on a TV) and the backup rules.
 
 ### TV navigation (`src/utils/tvNav.js`)
 - Row-based: focusables are grouped into rows by vertical centre; Left/Right within a row, Up/Down to the nearest item of the next row.

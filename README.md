@@ -109,7 +109,8 @@ From **v3.0.0**, Rush Flix concentrates on Android only and LG builds are paused
 - **TV-first controls:** everything works with the remote, including play/pause, ±10 s skip, an episode list while watching, and a Next Episode button. The menu sits on the left as a slim icon strip: press Left from the start of a row to open it.
 - **Resume or start over (Android):** part-watched movies and episodes let you pick up where you left off or start from the beginning.
 - **Autoplay next episode (Android):** series keep playing like Netflix. After 3 episodes in a row without touching the remote, the next one waits behind *Are you still watching?*
-- **YouTube, ad-free (Android):** a YouTube page in the menu with Home, Search, Shorts, Music, Gaming, News, Sports, Live and Kids. No ads, ever, with or without YouTube Premium. Optionally **sign in** with a code on your phone (yt.be/activate) for your Subscriptions, Channels, Library and History, and switch between accounts. Videos resume where you stopped, sponsor segments are skipped automatically ([SponsorBlock](https://sponsor.ajay.app/)), and captions (CC) stay on once you turn them on. Remote: **Left/Right** = back/forward 10 s, **OK** = pause, **Up/Down** = the player's buttons (quality, captions); in Shorts **Up/Down** = previous/next Short.
+- **YouTube, ad-free (Android):** a YouTube page in the menu with Home, Search, Shorts, Music, Gaming, News, Sports, Live and Kids. No ads, ever, with or without YouTube Premium. Optionally **sign in** with a code on your phone (yt.be/activate) for your Subscriptions, Channels, Library and History, and switch between accounts. Videos play in up to 1080p and usually start within a few seconds, in the video's original language (not YouTube's dubbed versions). They resume where you stopped, sponsor segments are skipped automatically ([SponsorBlock](https://sponsor.ajay.app/)), and captions (CC) stay on once you turn them on. Remote: **Left/Right** = back/forward 10 s, **OK** = pause, **Up/Down** = the player's buttons (quality, captions); in Shorts **Up/Down** = previous/next Short.
+- **YouTube on a phone:** press **Back** or the minimise button and the video shrinks into a floating window (picture-in-picture) while you browse; the sound keeps going with the screen off, with Play / Pause in the notification. Not on TVs.
 - **Live TV** from free [iptv-org](https://github.com/iptv-org/iptv) channels: search, filter by country, category or language, hide adult channels, and see the region when a channel is geo-blocked.
 - **Parental limit:** hide titles above an age rating.
 - **Your Home page:** reorder or hide the Home rows (Settings → Interface).
@@ -123,7 +124,7 @@ From **v3.0.0**, Rush Flix concentrates on Android only and LG builds are paused
 - **No single audio-language or quality menu.** That's decided by each player; switching server is the way to try a different language or quality.
 - **Subtitles come from the player.** Turn them on with the player's CC button; there are no subtitle settings in the app (and none for your own direct video links).
 - **Trailers come from YouTube.** If YouTube won't play one, the app says *No trailer found*.
-- **YouTube can be slow to start,** and a video may begin at a lower quality before it sharpens. From v3.1.1 videos start sooner and at a higher quality; a quality setting (Auto / 1080p / 720p) is on the way.
+- **No YouTube quality setting yet:** the player picks the best quality your connection can keep up with (up to 1080p).
 - **Ads inside the player:** the Android app (TV, phone, Fire TV) has a built-in ad blocker — pop-ups, ad overlays (like fake "Confirm you're not a robot" QR codes), trackers and known scam or malware sites are blocked. New ad networks appear all the time, so one may occasionally slip through until the next update. On LG TVs and in browsers, ads may still appear.
 - **Live TV:** many channels are region-locked (a VPN on your router helps), and there's no TV guide or recording.
 - **Data stays on the device.** There's no cloud account; uninstalling deletes your profiles and history.
@@ -142,7 +143,10 @@ From **v3.0.0**, Rush Flix concentrates on Android only and LG builds are paused
 | **A title won't play** | Try again later. The player may not have that title yet, or it may be a streaming exclusive. |
 | **A QR code / "Confirm you're not a robot" box appears** | It's a scam ad — **never scan it**. Update to the latest version (it blocks these); if it still appears, report it via Settings → Feedback. |
 | **Rush Flix disappeared from my LG TV** | LG's Developer Mode expired. LG builds are [paused](#lg-smart-tvs-webos-paused); v2.11.5 is the last LG version. |
-| **YouTube is slow to start or looks blurry** | Update to v3.1.1 or newer (it starts sooner and at a higher quality). The first video after opening the app takes longest; the next ones start faster. A quality setting is coming. |
+| **YouTube is slow to start or looks blurry** | Update to v3.2.0 or newer: a new YouTube player starts in a few seconds and plays in up to 1080p. |
+| **A YouTube video plays in the wrong language** | Update to v3.2.0 or newer: it plays the video's original audio instead of a dubbed version. |
+| **Cineby shows "server maintenance" on the TV** | Update to v3.2.0 or newer: an older version could save Cineby's new address without the player part. |
+| **YouTube sound stops when the phone locks** | Update to v3.2.0 or newer. If it still stops, set Rush Flix's battery use to **No restrictions** / **Unrestricted** in the phone's Settings → Apps → Rush Flix → Battery. |
 | **Live TV channel won't load** | It's probably region-locked (the app shows the country). Try another channel or a VPN. |
 
 Still stuck? Use **Settings → Feedback** in the app or open an [issue](https://github.com/Rushikesh-Nivalkar/Rush-Flix/issues).
@@ -180,4 +184,5 @@ The author provides this code for educational purposes. **Use at your own risk.*
 - [FMHY Filterlist](https://github.com/fmhy/FMHYFilterlist): known unsafe and fake streaming sites, also blocked in the Android app
 - [StreamBert](https://github.com/truelockmc/streambert): original inspiration and architecture reference
 - [SmartTube](https://github.com/yuliskov/SmartTube) (MIT, © yuliskov): inspiration for the ad-free YouTube page, whose engine is built on SmartTube's open-source engine (licence: [android/app/libs/youtube/LICENSE-SmartTube.txt](android/app/libs/youtube/LICENSE-SmartTube.txt))
+- [ExoPlayer](https://github.com/google/ExoPlayer) (Apache 2.0, © Google): the YouTube video player, in [SmartTube's version](https://github.com/yuliskov/SmartTube/tree/master/exoplayer-amzn-2.10.6) with YouTube's SABR streaming (licence: [android/app/libs/youtube/LICENSE-ExoPlayer.txt](android/app/libs/youtube/LICENSE-ExoPlayer.txt))
 - [SponsorBlock](https://sponsor.ajay.app/): community-marked sponsor segments skipped in YouTube videos

@@ -1,7 +1,7 @@
 // SYNCED FROM rush-youtube-core — edit it there, then run its scripts\sync-to-app.ps1.
 //
 // YouTube (Android only): SmartTube's engine (MIT) as local .aar files in
-// libs/youtube (versions: libs/youtube/ENGINE.txt) + the Media3 player.
+// libs/youtube (versions: libs/youtube/ENGINE.txt) + SmartTube's player (same folder).
 // Applied at the end of the app's build.gradle:  apply from: 'youtube-core.gradle'
 
 android {
@@ -50,9 +50,10 @@ dependencies {
     implementation 'com.jakewharton:disklrucache:2.0.2'
     implementation 'info.guardianproject.netcipher:netcipher:2.1.0'
     implementation 'dnsjava:dnsjava:2.1.9'
-    // Player (DASH / HLS)
-    implementation 'androidx.media3:media3-exoplayer:1.5.1'
-    implementation 'androidx.media3:media3-exoplayer-dash:1.5.1'
-    implementation 'androidx.media3:media3-exoplayer-hls:1.5.1'
-    implementation 'androidx.media3:media3-ui:1.5.1'
+    // Player: SmartTube's own (its ExoPlayer 2.10.6 fork, Apache 2.0) incl. SABR,
+    // YouTube's HD stream format. Built by scripts\update-youtube-engine.ps1.
+    implementation files('libs/youtube/exoplayer-core.aar', 'libs/youtube/exoplayer-dash.aar',
+        'libs/youtube/exoplayer-hls.aar', 'libs/youtube/exoplayer-sabr.aar', 'libs/youtube/exoplayer-ui.aar')
+    implementation 'com.google.protobuf:protobuf-javalite:3.17.3' // SABR messages
+    implementation 'androidx.media:media:1.0.1'                   // player UI
 }

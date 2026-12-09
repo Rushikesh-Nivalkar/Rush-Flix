@@ -1,14 +1,24 @@
 # Synced from rush-youtube-core - do not edit the synced files in this app.
-core 1.4.0
-synced 2026-12-08 19:32
-5CF5C70239A5CDEB  android/app/src/main/java/com/rush/youtube/YouTubeBridge.java
-88C3D63F96746BBD  android/app/src/main/java/com/rush/youtube/YouTubePlayerActivity.java
+core 2.1.0
+synced 2026-12-09 13:44
+D34DEBAF02DF5F06  android/app/src/main/java/com/rush/youtube/DashErrorPolicy.java
+5F35C4014FAD3CEA  android/app/src/main/java/com/rush/youtube/PlaybackService.java
+D1A53B041C8CD6B2  android/app/src/main/java/com/rush/youtube/SabrErrorPolicy.java
+76A11F92E58069F2  android/app/src/main/java/com/rush/youtube/StreamCache.java
+FB5D5B14D84A8E23  android/app/src/main/java/com/rush/youtube/YouTubeBridge.java
+EEA0CE7A5E188941  android/app/src/main/java/com/rush/youtube/YouTubePlayerActivity.java
 554CDA3A363BE1CE  android/app/libs/youtube/commons-io.aar
-A45ACE9CD06FC111  android/app/libs/youtube/ENGINE.txt
+53F1B6CEECD2B371  android/app/libs/youtube/ENGINE.txt
+DC3026AA9A5232C4  android/app/libs/youtube/exoplayer-core.aar
+7E6BC58B6D6D673F  android/app/libs/youtube/exoplayer-dash.aar
+E11BC25D2F26C344  android/app/libs/youtube/exoplayer-hls.aar
+002200AB4A7CF8D3  android/app/libs/youtube/exoplayer-sabr.aar
+C4BFA7B42A3C49BD  android/app/libs/youtube/exoplayer-ui.aar
 4B7A583B2021B59D  android/app/libs/youtube/j2v8.aar
+CFC7749B96F63BD3  android/app/libs/youtube/LICENSE-ExoPlayer.txt
 8E3CFC52890FEAE6  android/app/libs/youtube/LICENSE-SmartTube.txt
 1406D21C7775BD8B  android/app/libs/youtube/mediaserviceinterfaces.aar
 DB0CB99AD729EF05  android/app/libs/youtube/sharedutils.aar
-E3FA5F1AA57BDF59  android/app/libs/youtube/youtubeapi.aar
+EC77363FA7DDEC86  android/app/libs/youtube/youtubeapi.aar
 7169EC1E0E19B34D  src/youtube-core/youtube.js
-6FEF866D68E4B523  android/app/youtube-core.gradle
+1DB256AC465DC1DC  android/app/youtube-core.gradle

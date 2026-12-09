@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { parseM3U } from "../src/utils/m3uParser";
 import { certToMinAge, isRestricted } from "../src/utils/ageRating";
-import { getSourceUrl, saveSourceRedirect } from "../src/utils/api";
+import { getSourceUrl, saveSourceRedirect, redirectedBase } from "../src/utils/api";
 
 describe("parseM3U", () => {
   it("reads channel fields and skips non-http entries", () => {
@@ -53,5 +53,18 @@ describe("player URLs", () => {
     expect(saveSourceRedirect("https://new.example/embed")).toBe(true);
     expect(saveSourceRedirect("https://new.example/embed")).toBe(false);
     expect(getSourceUrl("movie", 1)).toBe("https://new.example/embed/movie/1");
+  });
+
+  it("keeps the /embed path when the domain moves", () => {
+    const base = "https://api.cineby.homes/embed";
+    expect(redirectedBase(base, "https://api.cineby.new/embed/")).toBe("https://api.cineby.new/embed");
+    expect(redirectedBase(base, "https://api.cineby.homes/embed/")).toBe(null);
+  });
+
+  it("ignores a redirect to a home or maintenance page", () => {
+    const base = "https://api.cineby.homes/embed";
+    expect(redirectedBase(base, "https://cineby.app/")).toBe(null);
+    expect(redirectedBase(base, "https://cineby.app/maintenance")).toBe(null);
+    expect(redirectedBase(base, "not a url")).toBe(null);
   });
 });

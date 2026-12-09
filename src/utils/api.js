@@ -94,8 +94,10 @@ export const tmdbFetch = async (path, apiKey) => {
 const SOURCE_ID = "cineby";
 const SOURCE_DEFAULT_BASE = "https://api.cineby.homes/embed";
 
-// _v2: ignores redirect overrides saved before v2.7.0 (old vidsrc.to / videasy domains).
-const SOURCE_OVERRIDES_KEY = "rushflix_playerSourceOverrides_v2";
+// _v3: ignores overrides saved before v3.1.2 — those kept only the new domain and
+// lost the "/embed" path, so the TV opened Cineby's main site ("server
+// maintenance") instead of the player.
+const SOURCE_OVERRIDES_KEY = "rushflix_playerSourceOverrides_v3";
 
 // Reads auto-saved redirect override from localStorage at call-time.
 // Falls back to SOURCE_DEFAULT_BASE. Never throws.
@@ -122,9 +124,26 @@ export function saveSourceRedirect(newOrigin) {
   }
 }
 
+// The new player base after a redirect, or null. It keeps the player's path
+// (".../embed"): a redirect to a home page, maintenance page or challenge
+// isn't a domain move and is ignored.
+export function redirectedBase(currentBase, finalUrl) {
+  try {
+    const from = new URL(currentBase);
+    const to = new URL(finalUrl);
+    if (to.origin === from.origin) return null;
+    const path = from.pathname.replace(/\/$/, "");
+    if (to.pathname.replace(/\/$/, "") !== path) return null;
+    return to.origin + path;
+  } catch {
+    return null;
+  }
+}
+
 // APK-only: probes the current effective base URL via Capacitor native HTTP (no CORS restriction).
-// Follows the redirect chain. Returns the new origin if domain changed, else null.
-// Probes current effective URL (override → default) to handle cascading domain changes.
+// Follows the redirect chain. Returns the new base (origin + path) if the domain
+// moved, else null. Probes current effective URL (override → default) to handle
+// cascading domain changes.
 // Browser: returns null immediately (isNativePlatform() === false).
 export async function checkSourceRedirect() {
   try {
@@ -139,9 +158,7 @@ export async function checkSourceRedirect() {
       readTimeout: 6000,
     });
     if (!res?.url) return null;
-    const finalOrigin = new URL(res.url).origin;
-    if (finalOrigin === new URL(currentBase).origin) return null;
-    return finalOrigin;
+    return redirectedBase(currentBase, res.url);
   } catch {
     return null;
   }

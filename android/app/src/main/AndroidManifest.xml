@@ -30,12 +30,21 @@
 
         </activity>
 
-        <!-- YouTube player (shared rush-youtube-core; YouTubeBridge.play) -->
+        <!-- YouTube player (shared rush-youtube-core; YouTubeBridge.play). On a phone:
+             picture-in-picture (Back / minimise / leaving the app) and background play
+             (PlaybackService). On a TV the player turns both off itself. -->
         <activity
             android:name="com.rush.youtube.YouTubePlayerActivity"
             android:theme="@style/AppTheme.NoActionBar"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation"
             android:screenOrientation="sensorLandscape"
+            android:supportsPictureInPicture="true"
+            android:resizeableActivity="true"
+            android:exported="false" />
+
+        <service
+            android:name="com.rush.youtube.PlaybackService"
+            android:foregroundServiceType="mediaPlayback"
             android:exported="false" />
 
         <provider
@@ -54,6 +63,11 @@
     <!-- Phone QR setup: find the Wi-Fi / Ethernet address to put in the QR code -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- YouTube background play on a phone (notification with Play / Pause / Close) -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- Declare TV app so Google TV launcher shows it -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
