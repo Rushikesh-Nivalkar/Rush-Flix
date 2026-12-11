@@ -2,6 +2,7 @@ import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { APP_VERSION } from "../utils/updateChecker";
 import { getPlayerDiag, clearPlayerDiag, formatPlayerDiag } from "../utils/playerDiag";
+import { sendFeedback, feedbackFormLink } from "../utils/feedback";
 
 const ISSUE_TYPES = [
   { value: "bug", label: "Bug Report", emoji: "🐛" },
@@ -9,28 +10,8 @@ const ISSUE_TYPES = [
   { value: "feedback", label: "General Feedback", emoji: "💬" },
 ];
 
-const feedbackToken = import.meta.env.VITE_FEEDBACK_TOKEN || "";
-const FEEDBACK_FORM_URL = `https://rushikesh-nivalkar.github.io/Rush-Flix/feedback.html?t=${encodeURIComponent(feedbackToken)}&v=${encodeURIComponent(APP_VERSION)}`;
-
-function buildIssueTitle(type, body) {
-  const prefix = ISSUE_TYPES.find((t) => t.value === type)?.label || "Feedback";
-  const snippet = body.trim().slice(0, 60).replace(/\n/g, " ");
-  return `[${prefix}] ${snippet}${body.trim().length > 60 ? "…" : ""}`;
-}
-
-export function buildIssueBody(type, body, diag = "") {
-  const typeLabel = ISSUE_TYPES.find((t) => t.value === type)?.label || type;
-  return [
-    `**Type:** ${typeLabel}`,
-    `**App Version:** ${APP_VERSION}`,
-    `**Platform:** Android TV / Rush Flix APK`,
-    "",
-    "---",
-    "",
-    body.trim(),
-    ...(diag ? ["", "---", "", diag] : []),
-  ].join("\n");
-}
+// Phone form: the app version only in the link (no token — the relay holds it).
+const FORM_LINK = feedbackFormLink(APP_VERSION);
 
 export default function FeedbackSection() {
   const [type, setType] = useState("bug");
@@ -39,41 +20,16 @@ export default function FeedbackSection() {
   const [errorMsg, setErrorMsg] = useState("");
   const [issueUrl, setIssueUrl] = useState("");
 
-  const token = import.meta.env.VITE_FEEDBACK_TOKEN || "";
   const diag = type === "bug" ? formatPlayerDiag(getPlayerDiag()) : "";
 
   async function handleSubmit() {
     if (!body.trim()) return;
-    if (!token) {
-      setErrorMsg("Feedback token not configured. Add VITE_FEEDBACK_TOKEN to .env.local and rebuild.");
-      setStatus("error");
-      return;
-    }
     setStatus("submitting");
     setErrorMsg("");
     try {
-      const res = await fetch(
-        "https://api.github.com/repos/Rushikesh-Nivalkar/Rush-Flix/issues",
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-            "User-Agent": "rush-flix-feedback",
-          },
-          body: JSON.stringify({
-            title: buildIssueTitle(type, body),
-            body: buildIssueBody(type, body, diag),
-          }),
-        }
-      );
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || `HTTP ${res.status}`);
-      }
+      const { url } = await sendFeedback({ type, text: body, version: APP_VERSION, diag });
       if (diag) clearPlayerDiag();
-      const data = await res.json();
-      setIssueUrl(data.html_url || "");
+      setIssueUrl(url);
       setStatus("success");
       setBody("");
       setType("bug");
@@ -109,7 +65,7 @@ export default function FeedbackSection() {
       <div className="feedback-qr-row">
         <div className="feedback-qr-wrap">
           <QRCodeSVG
-            value={FEEDBACK_FORM_URL}
+            value={FORM_LINK}
             size={120}
             bgColor="#ffffff"
             fgColor="#111111"

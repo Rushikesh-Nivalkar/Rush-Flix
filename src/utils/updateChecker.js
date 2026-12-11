@@ -1,7 +1,7 @@
 /* global __APP_VERSION__ */
 
 export const APP_VERSION =
-  typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "3.2.0";
+  typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "3.3.0";
 
 // Must be api.github.com: it sends Access-Control-Allow-Origin: *. The
 // github.com/releases.atom feed (used in v2.5.0–v2.7.0) sends no CORS header,
@@ -62,6 +62,11 @@ async function requestWeb() {
   }
 }
 
+
+// Download links the updater accepts: this app's own GitHub release files only.
+const OWN_RELEASE = /^https:\/\/github\.com\/Rushikesh-Nivalkar\/Rush-Flix\/releases\/download\/[^/?#]+\/[^/?#]+\.apk$/;
+export const isOwnReleaseUrl = (url) => typeof url === "string" && OWN_RELEASE.test(url);
+
 /**
  * Fetch the latest GitHub release. Returns { latest, apkUrl, ipkUrl, releaseNotes }.
  * Throws a human-readable Error on any failure.
@@ -91,10 +96,13 @@ export async function fetchLatestRelease() {
   const findAsset = (name) => (data.assets || []).find(
     (a) => a.name?.toLowerCase() === name.toLowerCase()
   )?.browser_download_url ?? null;
+  // The app only downloads our own GitHub release files (the Android updater checks
+  // the same, then the APK's signature).
+  const apk = findAsset(`Rush-Flix_V${latestClean}.apk`);
 
   return {
     latest,
-    apkUrl: findAsset(`Rush-Flix_V${latestClean}.apk`),
+    apkUrl: isOwnReleaseUrl(apk) ? apk : null,
     ipkUrl: findAsset(`Rush-Flix_V${latestClean}.ipk`),
     releaseNotes: (data.body || "").trim(),
   };

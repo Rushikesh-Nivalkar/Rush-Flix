@@ -134,6 +134,43 @@ describe("PLAYER_SCRIPT", () => {
     expect(localStorage.getItem("other")).toBe("1");
   });
 
+  // Phone double tap (MainActivity overlay touch → "seek_tap").
+  function fakeVideo(at) {
+    document.body.innerHTML = "<video></video>";
+    const v = document.querySelector("video");
+    let paused = true;
+    let t = at;
+    Object.defineProperty(v, "paused", { get: () => paused, configurable: true });
+    Object.defineProperty(v, "readyState", { value: 4, configurable: true });
+    Object.defineProperty(v, "duration", { value: 3600, configurable: true });
+    Object.defineProperty(v, "currentTime", { get: () => t, set: (x) => { t = x; }, configurable: true });
+    v.play = vi.fn(() => { paused = false; return Promise.resolve(); });
+    v.pause = vi.fn(() => { paused = true; v.dispatchEvent(new Event("pause")); });
+    return v;
+  }
+
+  it("double tap jumps 10 s and keeps playing when the first tap paused it", () => {
+    const v = fakeVideo(30);
+    run();
+    expect(v.paused).toBe(false); // autoplay
+    v.pause(); // the player's own reaction to the first tap
+    window.__rfCmd("seek_tap", 10);
+    expect(v.currentTime).toBe(40);
+    expect(v.paused).toBe(false);
+    for (let i = 0; i < 5; i++) window.__rfCmd("seek_tap", -10);
+    expect(v.currentTime).toBe(0); // never before the start
+  });
+
+  it("double tap on a video paused on purpose stays paused", () => {
+    const v = fakeVideo(100);
+    run();
+    v.pause();
+    vi.advanceTimersByTime(5000);
+    window.__rfCmd("seek_tap", 10);
+    expect(v.currentTime).toBe(110);
+    expect(v.paused).toBe(true);
+  });
+
   it("blocks popups", () => {
     run();
     expect(window.open("https://ad.example.com")).toBeNull();

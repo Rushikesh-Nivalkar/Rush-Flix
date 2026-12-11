@@ -12,6 +12,7 @@ import { useRatings } from "../utils/useRatings";
 import { isRestricted } from "../utils/ageRating";
 import { focusAndShow } from "../utils/tvNav";
 import { storage } from "../utils/storage";
+import { useLayout } from "../utils/layout";
 
 // Platforms page (menu → Platforms).
 //  - Top: every platform as a brand-coloured logo tile, rows of 10 (all on screen).
@@ -21,9 +22,11 @@ import { storage } from "../utils/storage";
 //    and moves focus to the first title of the first list.
 // Each platform's titles come from TMDB for its `region` (utils/platforms.js).
 
-const PER_ROW = 10;
-const PLATFORM_ROWS = Array.from({ length: Math.ceil(PLATFORMS.length / PER_ROW) },
-  (_, i) => PLATFORMS.slice(i * PER_ROW, (i + 1) * PER_ROW));
+// 10 logo tiles per row on a TV / sideways phone, 4 on a phone held upright.
+const platformRows = (perRow) => Array.from({ length: Math.ceil(PLATFORMS.length / perRow) },
+  (_, i) => PLATFORMS.slice(i * perRow, (i + 1) * perRow));
+const PLATFORM_ROWS_TV = platformRows(10);
+const PLATFORM_ROWS_PORTRAIT = platformRows(4);
 const TOP_N = 10;
 const GENRE_ROW_TITLES = 9; // + Show More = 10 cards, like Home
 const LIST_ORDER = ["top", "genreMovies", "genreSeries"];
@@ -108,7 +111,10 @@ export default function PlatformsPage({ apiKey, offline, onSelect, watched, onMa
       return null;
     });
   }, []);
-  const expandProps = useMemo(() => ({ expandOnFocus: true, apiKey, onTrailer: openTrailer }), [apiKey, openTrailer]);
+  // Upright phone: a tap opens the title (no widening card — that's the TV remote's look).
+  const layout = useLayout();
+  const PLATFORM_ROWS = layout === "portrait" ? PLATFORM_ROWS_PORTRAIT : PLATFORM_ROWS_TV;
+  const expandProps = useMemo(() => ({ expandOnFocus: layout !== "portrait", apiKey, onTrailer: openTrailer }), [apiKey, openTrailer, layout]);
 
   // ── Focus ──────────────────────────────────────────────────────────────────
   // pendingFocus: "first" = first title of the first list that has any (after

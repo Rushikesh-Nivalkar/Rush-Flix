@@ -26,6 +26,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
@@ -69,6 +70,17 @@ public class MainActivity extends BridgeActivity {
     private volatile String pendingHold = "";
     // Our own centre taps (landing Play button) must not count as "someone's watching".
     private volatile boolean syntheticTouch = false;
+    // Phone / tablet: double tap the left or right part of the player = 10 s back /
+    // forward (each further quick tap there adds 10 s). The first tap still reaches the
+    // player; the second (and later) ones are ours. UI thread only.
+    private static final long DOUBLE_TAP_MS = 400;
+    private static final float SIDE_ZONE = 0.35f;
+    private static final int TAP_SEEK_S = 10;
+    private long tapAt = 0;
+    private int tapSide = 0;
+    private boolean tapSwallow = false;
+    private int tapTotal = 0;
+    private TextView seekBubble;
     // False when the WebView can't inject at document start → onPageFinished fallback.
     private boolean scriptInAllFrames = false;
     // Pointer mode: before the video exists (landing page, a "slide the puzzle" check)
@@ -313,6 +325,10 @@ public class MainActivity extends BridgeActivity {
         "else if(a==='play'){setPlaying(true);wake();}" +
         "else if(a==='pause'){setPlaying(false);wake();}" +
         "else if(a==='seek_rel'){v.currentTime=Math.max(0,Math.min(v.currentTime+x,v.duration||Infinity));wake();}" +
+        // Phone double tap: same seek; if the double tap's first tap paused the video
+        // (players pause on a tap), it keeps playing.
+        "else if(a==='seek_tap'){var was=!v.paused||Date.now()-(v.__rfPauseAt||0)<900;" +
+        "v.currentTime=Math.max(0,Math.min(v.currentTime+x,v.duration||Infinity));if(was&&v.paused)setPlaying(true);wake();}" +
         "else if(a==='seek_abs'){" +
         "if(v.readyState>=1)v.currentTime=x;" +
         "else v.addEventListener('loadedmetadata',function(){v.currentTime=x;},{once:true});}" +
@@ -359,6 +375,7 @@ public class MainActivity extends BridgeActivity {
         // after the <video> appears, so switch auto-next on from the 1 s check, not here.
         "n.addEventListener('ended',function(){try{RushFlixProgress.ended();}catch(e){}});" +
         "n.addEventListener('play',function(){if(hold)n.pause();});" +
+        "n.addEventListener('pause',function(){n.__rfPauseAt=Date.now();});" +
         // This page was opened as the held episode (limit reached) → prompt over it.
         "function checkHold(){if(holdChecked||!document.getElementById('controls'))return;holdChecked=true;" +
         "var lab='';try{lab=RushFlixProgress.takeHold();}catch(e){}if(lab)still(lab);}" +
@@ -448,11 +465,16 @@ public class MainActivity extends BridgeActivity {
             updateKeepAwake(reason, on);
         }
 
-        // Port of the phone-QR token relay (src/utils/relay.js); 0 = not running.
+        // Phone-QR token setup (src/utils/relay.js): the server runs only while the QR
+        // tab is open. startRelay → {"port":N,"code":"…"} ({"port":0} = couldn't start).
         @JavascriptInterface
-        public int relayPort() {
-            TokenRelayServer s = tokenRelayServer;
-            return s != null ? s.getListeningPort() : 0;
+        public String startRelay() {
+            return startTokenRelay();
+        }
+
+        @JavascriptInterface
+        public void stopRelay() {
+            stopTokenRelay();
         }
 
         // Movie / series page Audio picker (src/utils/audioLang.js, AudioProbe.java).
@@ -480,6 +502,14 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setAudioLang(String code) {
             audioLang = code != null && code.matches("[a-z]{2}") ? code : "";
+        }
+
+        // Short message over the player (e.g. "Hindi isn't available for this title…").
+        @JavascriptInterface
+        public void notice(String text) {
+            if (text == null || text.trim().isEmpty()) return;
+            String t = text.length() > 140 ? text.substring(0, 140) : text;
+            runOnUiThread(() -> Toast.makeText(MainActivity.this, t, Toast.LENGTH_LONG).show());
         }
 
         // Settings → Data backups (src/utils/dataTransfer.js, DataFiles.java).
@@ -802,6 +832,35 @@ public class MainActivity extends BridgeActivity {
         serverChip.postDelayed(hideServerChip, ms);
     }
 
+    private final Runnable hideSeekBubble = () -> { if (seekBubble != null) seekBubble.setVisibility(View.GONE); };
+
+    // "⏪ 10 s" / "20 s ⏩" on the tapped side for a moment (double-tap seeking).
+    private void showSeekBubble(int side, int seconds) {
+        if (!overlayVisible) return;
+        ViewGroup decor = (ViewGroup) getWindow().getDecorView();
+        if (seekBubble == null) {
+            seekBubble = new TextView(this);
+            seekBubble.setTextColor(0xFFFFFFFF);
+            seekBubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            seekBubble.setPadding(dp(18), dp(10), dp(18), dp(10));
+            seekBubble.setBackground(roundedBg(0x99000000, 24));
+            seekBubble.setClickable(false);
+            seekBubble.setFocusable(false);
+            decor.addView(seekBubble, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_VERTICAL | Gravity.START));
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) seekBubble.getLayoutParams();
+        lp.gravity = Gravity.CENTER_VERTICAL | (side < 0 ? Gravity.START : Gravity.END);
+        lp.leftMargin = lp.rightMargin = dp(56);
+        seekBubble.setLayoutParams(lp);
+        seekBubble.setText(side < 0 ? "⏪  " + seconds + " s" : seconds + " s  ⏩");
+        seekBubble.setVisibility(View.VISIBLE);
+        seekBubble.bringToFront();
+        seekBubble.removeCallbacks(hideSeekBubble);
+        seekBubble.postDelayed(hideSeekBubble, 700);
+    }
+
     private String serverHintText() {
         String how = getPackageManager().hasSystemFeature(PackageManager.FEATURE_LEANBACK)
             ? (everPlayed ? "hold ▼ to change" : "Back to change") : "tap to change";
@@ -1081,18 +1140,57 @@ public class MainActivity extends BridgeActivity {
         });
         overlayWebView.addJavascriptInterface(
             new RushFlixProgress(mainWebView), "RushFlixProgress");
-        // AudioProbe.AUDIO_HOOK: makes the picked audio language the stream's default.
+        // AudioProbe.AUDIO_HOOK: makes the picked audio language the stream's default,
+        // and reports the stream's languages to the page (TVPlayer: remembered for the
+        // Audio list + a note if the picked one isn't there). "none" = one track only.
         overlayWebView.addJavascriptInterface(new Object() {
             @JavascriptInterface public String wanted() { return audioLang; }
-            @JavascriptInterface public void found(String csv) { /* only the hidden probe needs the list */ }
+            @JavascriptInterface public void found(String csv) {
+                String c = csv == null || csv.isEmpty() ? "none" : csv;
+                if (!c.matches("none|[a-z]{2}(,[a-z]{2})*")) return;
+                runOnUiThread(() -> {
+                    WebView wv = getBridge() != null ? getBridge().getWebView() : null;
+                    if (wv == null || !overlayVisible) return;
+                    wv.evaluateJavascript("(function(){var f=window.__rfAudioPlayerFound;if(f)f("
+                        + JSONObject.quote(c) + ");})();", null);
+                });
+            }
         }, "RushFlixAudio");
 
         // Phone: a tap on the player also counts as "someone's watching".
         overlayWebView.setOnTouchListener((view, ev) -> {
-            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && !syntheticTouch) {
+            if (syntheticTouch) return false;
+            int act = ev.getActionMasked();
+            if (act == MotionEvent.ACTION_DOWN) {
                 autoStreak = 0;
+                // Double tap left / right: only once the video has played (not on the
+                // landing page or a puzzle), never with the server menu or pointer up.
+                int side = 0;
+                if (everPlayed && !serverPanelOpen && !pointerMode && view.getWidth() > 0) {
+                    float fx = ev.getX() / view.getWidth();
+                    side = fx < SIDE_ZONE ? -1 : fx > 1f - SIDE_ZONE ? 1 : 0;
+                }
+                long now = ev.getEventTime();
+                boolean again = side != 0 && side == tapSide && now - tapAt < DOUBLE_TAP_MS;
+                if (!again) tapTotal = 0;
+                tapAt = now;
+                tapSide = side;
+                if (again) {
+                    tapSwallow = true;
+                    tapTotal += TAP_SEEK_S;
+                    sendPlayerCommand("seek_tap", side * TAP_SEEK_S);
+                    showSeekBubble(side, tapTotal);
+                    return true;
+                }
+                tapSwallow = false;
                 // Phone: a tap shows the server label for a few seconds (tap it to change).
                 if (!serverPanelOpen) showServerChip(serverHintText(), 4000);
+                return false;
+            }
+            // The rest of a swallowed tap stays ours too.
+            if (tapSwallow) {
+                if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) tapSwallow = false;
+                return true;
             }
             return false;
         });
@@ -1141,6 +1239,9 @@ public class MainActivity extends BridgeActivity {
         closeServerPanel();
         overlayWebView.removeCallbacks(serverWatch);
         if (serverChip != null) serverChip.setVisibility(View.GONE);
+        if (seekBubble != null) seekBubble.setVisibility(View.GONE);
+        tapSide = 0;
+        tapSwallow = false;
         puzzleUp = false;
         overlayWebView.loadUrl("about:blank");
         overlayWebView.setVisibility(View.GONE);
@@ -1159,6 +1260,11 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Phones turn with the screen (manifest fullUser; upright = the phone layout,
+        // src/styles/phone.css). TVs always landscape — some cheap boxes report portrait.
+        if (DataFiles.isTv(this)) {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        }
 
         WebView webView = getBridge().getWebView();
         webView.setFocusable(true);
@@ -1179,9 +1285,41 @@ public class MainActivity extends BridgeActivity {
 
         adBlocker.loadAsync(this);
         setupOverlayWebView(webView);
+        // The phone-QR token server is NOT started here: only while the setup screen's
+        // QR tab is open (RushFlixBridge.startRelay / stopRelay).
+    }
 
-        tokenRelayServer = TokenRelayServer.startOnFreePort(this);
-        if (tokenRelayServer == null) Log.e(TAG, "Failed to start token relay server");
+    // ── Phone QR token setup (TokenRelayServer) ──────────────────────────────
+    private static final long RELAY_MAX_MS = 10 * 60 * 1000;
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable relayTimeout = this::stopTokenRelay;
+
+    // New server + new one-time code each time the QR screen opens. "{port,code}".
+    private synchronized String startTokenRelay() {
+        stopTokenRelay();
+        String code = TokenRelayServer.newCode();
+        TokenRelayServer s = TokenRelayServer.startOnFreePort(this, code);
+        if (s == null) {
+            Log.e(TAG, "Failed to start token relay server");
+            return "{\"port\":0}";
+        }
+        tokenRelayServer = s;
+        mainHandler.removeCallbacks(relayTimeout);
+        mainHandler.postDelayed(relayTimeout, RELAY_MAX_MS);
+        try {
+            return new JSONObject().put("port", s.getListeningPort()).put("code", code).toString();
+        } catch (Exception e) {
+            return "{\"port\":0}";
+        }
+    }
+
+    private synchronized void stopTokenRelay() {
+        mainHandler.removeCallbacks(relayTimeout);
+        TokenRelayServer s = tokenRelayServer;
+        tokenRelayServer = null;
+        if (s != null) {
+            try { s.stop(); } catch (Exception e) { Log.w(TAG, "relay stop", e); }
+        }
     }
 
     @Override
@@ -1386,9 +1524,6 @@ public class MainActivity extends BridgeActivity {
             overlayWebView.destroy();
             overlayWebView = null;
         }
-        if (tokenRelayServer != null) {
-            tokenRelayServer.stop();
-            tokenRelayServer = null;
-        }
+        stopTokenRelay();
     }
 }

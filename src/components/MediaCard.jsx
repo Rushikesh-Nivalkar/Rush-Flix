@@ -12,6 +12,8 @@ import CardExpand from "./CardExpand";
 import { pinInRow } from "../utils/tvNav";
 import { metaLine, loadCardExtras } from "../utils/cardExtras";
 import { tmdbFetch } from "../utils/api";
+import { prefetchAudio } from "../utils/audioLang";
+import { prefetchWatchOrder } from "../utils/watchOrder";
 
 // Home page only: a focused card widens to ~3 cards and shows details (CardExpand).
 const EXPAND_DELAY_MS = 350;
@@ -19,6 +21,9 @@ const WARM_DELAY_MS = 120;
 // Match the CSS transitions in tv.css (.cards-row .card / .card--expanded).
 const EXPAND_MS = 450;
 const COLLAPSE_MS = 340;
+// Focus resting this long on a poster starts its hidden audio-language check, so the
+// page opens with the Audio list already marked (audioLang.prefetchAudio).
+const AUDIO_PREFETCH_MS = 1500;
 
 const MediaCard = memo(function MediaCard({
   item,
@@ -42,11 +47,13 @@ const MediaCard = memo(function MediaCard({
   const expandTimer = useRef(null);
   const leaveTimer = useRef(null);
   const warmTimer = useRef(null);
+  const audioTimer = useRef(null);
   const cardRef = useRef(null);
   const canExpand = expandOnFocus && !restricted;
 
   useEffect(() => () => {
     clearTimeout(expandTimer.current); clearTimeout(leaveTimer.current); clearTimeout(warmTimer.current);
+    clearTimeout(audioTimer.current);
   }, []);
 
   const onCardFocus = useCallback(() => {
@@ -96,6 +103,26 @@ const MediaCard = memo(function MediaCard({
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const isUnreleased = rawDate ? new Date(rawDate) > today : false;
+
+  const onFocusAny = useCallback((e) => {
+    if (canExpand) onCardFocus(e);
+    if (restricted || isUnreleased) return;
+    clearTimeout(audioTimer.current);
+    audioTimer.current = setTimeout(() => {
+      prefetchAudio(item);
+      // Home cards: also the Watch in Order list (their details carry external_ids),
+      // so the page opens with the row ready.
+      if (canExpand && apiKey && item.id) {
+        const type = item.media_type === "tv" ? "tv" : "movie";
+        const tmdb = (p) => tmdbFetch(p, apiKey);
+        loadCardExtras(type, item.id, tmdb).then((d) => prefetchWatchOrder(type, d, tmdb)).catch(() => {});
+      }
+    }, AUDIO_PREFETCH_MS);
+  }, [canExpand, onCardFocus, restricted, isUnreleased, item, apiKey]);
+  const onBlurAny = useCallback((e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) clearTimeout(audioTimer.current);
+    if (canExpand) onCardBlur(e);
+  }, [canExpand, onCardBlur]);
 
   // Build watched key for TV cards from Continue Watching we get season/episode
   const watchedKey = isTV
@@ -155,8 +182,8 @@ const MediaCard = memo(function MediaCard({
         onClick={onClick}
         onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && onClick?.()}
         onContextMenu={isUnreleased ? undefined : openMenu}
-        onFocus={canExpand ? onCardFocus : undefined}
-        onBlur={canExpand ? onCardBlur : undefined}
+        onFocus={onFocusAny}
+        onBlur={onBlurAny}
       >
         <div className="card-poster">
           {detailsShown && <CardExpand item={item} apiKey={apiKey} onTrailer={onTrailer} leaving={!expanded} />}

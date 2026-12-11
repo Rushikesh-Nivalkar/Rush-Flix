@@ -47,7 +47,6 @@ import com.google.android.exoplayer2.upstream.ResolvingDataSource;
 import com.google.android.exoplayer2.util.MimeTypes;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaItemFormatInfo;
 import com.liskovsoft.mediaserviceinterfaces.data.MediaSubtitle;
-import com.liskovsoft.mediaserviceinterfaces.data.SponsorSegment;
 import com.liskovsoft.youtubeapi.service.YouTubeServiceManager;
 import java.util.List;
 
@@ -69,6 +68,9 @@ public class YouTubePlayerActivity extends AppCompatActivity implements Playback
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // A TV always plays landscape, whatever the app's manifest allows (both apps let
+        // the player turn with a phone now). canRotate below then stays false on a TV.
+        if (isTv()) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         view = new PlayerView(this);
         view.setKeepScreenOn(true);
@@ -114,9 +116,9 @@ public class YouTubePlayerActivity extends AppCompatActivity implements Playback
     }
 
     // ── Layout ──────────────────────────────────────────────────────────────
-    // Landscape: the video fills the screen (always on a TV: Rush Flix's manifest
-    // locks the player to landscape). Portrait (a phone app that lets the player
-    // rotate, like Rush-Tube): the video at the top in 16:9, the title, channel,
+    // Landscape: the video fills the screen (always on a TV: onCreate locks it).
+    // Portrait (a phone — Rush-Tube and Rush Flix both let the player rotate since
+    // core 2.2.0): the video at the top in 16:9, the title, channel,
     // views and description below; the fullscreen button or turning the phone
     // switches to landscape. Shorts fill the screen either way.
     private android.widget.LinearLayout root;
@@ -129,7 +131,8 @@ public class YouTubePlayerActivity extends AppCompatActivity implements Playback
 
     private void buildLayout() {
         int req = getRequestedOrientation();
-        canRotate = req != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        canRotate = !isTv()
+            && req != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             && req != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             && req != android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE;
         float dp = getResources().getDisplayMetrics().density;
@@ -182,6 +185,7 @@ public class YouTubePlayerActivity extends AppCompatActivity implements Playback
 
         // Shorts (phone and TV alike): a feed with no player controls.
         if (shorts) setupShorts();
+        else setupDoubleTap(dp);
         // Phone perks: picture-in-picture and background play, on any phone (RushTube,
         // and Rush Flix on a phone). Never on a TV.
         boolean tv = isTv();
@@ -397,6 +401,72 @@ public class YouTubePlayerActivity extends AppCompatActivity implements Playback
             gestures.onTouchEvent(e);
             if (e.getAction() == android.view.MotionEvent.ACTION_UP) v.performClick();
             return true;
+        });
+    }
+
+    // ── Double tap to seek (phones / tablets, not Shorts) ───────────────────
+    // Double tap the left / right part of the video = 10 s back / forward; each
+    // further quick tap there adds 10 s. The first tap still reaches the player (it
+    // shows the controls); the repeats are ours. Buttons on the controls take their
+    // own taps first, so this only sees taps on the picture.
+    private static final long DOUBLE_TAP_MS = 400;
+    private static final float SIDE_ZONE = 0.35f;
+    private long tapAt = 0;
+    private int tapSide = 0;
+    private boolean tapSwallow = false;
+    private long tapTotalMs = 0;
+    private android.widget.TextView seekBubble;
+    private final Runnable hideSeekBubble = () -> { if (seekBubble != null) seekBubble.setVisibility(View.GONE); };
+
+    private void setupDoubleTap(float dp) {
+        seekBubble = text(18, 0xFFFFFFFF, false);
+        seekBubble.setPadding(Math.round(18 * dp), Math.round(10 * dp), Math.round(18 * dp), Math.round(10 * dp));
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(0x99000000);
+        bg.setCornerRadius(24 * dp);
+        seekBubble.setBackground(bg);
+        seekBubble.setVisibility(View.GONE);
+        view.getOverlayFrameLayout().addView(seekBubble, new android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.CENTER_VERTICAL | android.view.Gravity.START));
+        final int margin = Math.round(56 * dp);
+        view.setOnTouchListener((v, e) -> {
+            int act = e.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN) {
+                int side = 0;
+                if (player != null && !inPip() && v.getWidth() > 0) {
+                    float fx = e.getX() / v.getWidth();
+                    side = fx < SIDE_ZONE ? -1 : fx > 1f - SIDE_ZONE ? 1 : 0;
+                }
+                long now = e.getEventTime();
+                boolean again = side != 0 && side == tapSide && now - tapAt < DOUBLE_TAP_MS;
+                if (!again) tapTotalMs = 0;
+                tapAt = now;
+                tapSide = side;
+                if (!again) { tapSwallow = false; return false; }
+                tapSwallow = true;
+                tapTotalMs += SEEK_MS;
+                seekBy(side * SEEK_MS);
+                android.widget.FrameLayout.LayoutParams lp =
+                    (android.widget.FrameLayout.LayoutParams) seekBubble.getLayoutParams();
+                lp.gravity = android.view.Gravity.CENTER_VERTICAL
+                    | (side < 0 ? android.view.Gravity.START : android.view.Gravity.END);
+                lp.leftMargin = lp.rightMargin = margin;
+                seekBubble.setLayoutParams(lp);
+                long s = tapTotalMs / 1000;
+                seekBubble.setText(side < 0 ? "⏪  " + s + " s" : s + " s  ⏩");
+                seekBubble.setVisibility(View.VISIBLE);
+                seekBubble.removeCallbacks(hideSeekBubble);
+                seekBubble.postDelayed(hideSeekBubble, 700);
+                return true;
+            }
+            if (tapSwallow) {
+                if (act == android.view.MotionEvent.ACTION_UP || act == android.view.MotionEvent.ACTION_CANCEL) {
+                    tapSwallow = false;
+                }
+                return true;
+            }
+            return false;
         });
     }
 
@@ -786,22 +856,22 @@ public class YouTubePlayerActivity extends AppCompatActivity implements Playback
     };
 
     // ── SponsorBlock ────────────────────────────────────────────────────────
-    // Community-marked segments (sponsor.ajay.app, via the engine) are skipped
-    // automatically: sponsors, self-promotion and "like & subscribe" reminders.
-    // Intros / outros are left alone (real content). A segment is skipped once —
-    // seeking back into it on purpose plays it.
+    // Community-marked segments (sponsor.ajay.app) are skipped automatically:
+    // sponsors, self-promotion and "like & subscribe" reminders. The lookup sends only
+    // a 4-character hash prefix, never the video id (SponsorBlockLookup). Intros /
+    // outros are left alone (real content). A segment is skipped once — seeking back
+    // into it on purpose plays it.
     private static final long SPONSOR_EVERY_MS = 500;
-    private static final java.util.Set<String> SPONSOR_CATEGORIES = new java.util.HashSet<>(java.util.Arrays.asList(
-        SponsorSegment.CATEGORY_SPONSOR, SponsorSegment.CATEGORY_SELF_PROMO, SponsorSegment.CATEGORY_INTERACTION));
-    private volatile List<SponsorSegment> segments = java.util.Collections.emptyList();
-    private final java.util.Set<SponsorSegment> skipped = new java.util.HashSet<>();
+    private static final List<String> SPONSOR_CATEGORIES = java.util.Arrays.asList(
+        SponsorBlockLookup.CATEGORY_SPONSOR, SponsorBlockLookup.CATEGORY_SELF_PROMO, SponsorBlockLookup.CATEGORY_INTERACTION);
+    private volatile List<SponsorBlockLookup.Seg> segments = java.util.Collections.emptyList();
+    private final java.util.Set<SponsorBlockLookup.Seg> skipped = new java.util.HashSet<>();
 
     private void loadSponsorSegments(String id) {
         new Thread(() -> {
             try {
-                List<SponsorSegment> list = YouTubeServiceManager.instance().getMediaItemService()
-                    .getSponsorSegments(id, SPONSOR_CATEGORIES);
-                if (list != null) segments = list;
+                List<SponsorBlockLookup.Seg> list = SponsorBlockLookup.fetch(id, SPONSOR_CATEGORIES);
+                if (list != null && id.equals(videoId)) segments = list;
             } catch (Throwable e) {
                 Log.w(TAG, "SponsorBlock lookup failed", e); // most videos have none
             }
@@ -813,14 +883,13 @@ public class YouTubePlayerActivity extends AppCompatActivity implements Playback
             if (closed) return;
             if (player != null && player.isPlaying()) {
                 long pos = player.getCurrentPosition();
-                for (SponsorSegment s : segments) {
+                for (SponsorBlockLookup.Seg s : segments) {
                     if (s == null || skipped.contains(s)) continue;
-                    String action = s.getAction();
-                    if (action != null && !SponsorSegment.ACTION_SKIP.equals(action)) continue;
-                    if (pos >= s.getStartMs() && pos < s.getEndMs() - 300) {
+                    if (s.action != null && !s.action.isEmpty() && !SponsorBlockLookup.ACTION_SKIP.equals(s.action)) continue;
+                    if (pos >= s.startMs && pos < s.endMs - 300) {
                         skipped.add(s);
-                        player.seekTo(s.getEndMs());
-                        Toast.makeText(YouTubePlayerActivity.this, skipLabel(s.getCategory()), Toast.LENGTH_SHORT).show();
+                        player.seekTo(s.endMs);
+                        Toast.makeText(YouTubePlayerActivity.this, skipLabel(s.category), Toast.LENGTH_SHORT).show();
                         break;
                     }
                 }
@@ -830,8 +899,8 @@ public class YouTubePlayerActivity extends AppCompatActivity implements Playback
     };
 
     private static String skipLabel(String category) {
-        if (SponsorSegment.CATEGORY_SELF_PROMO.equals(category)) return "Skipped self-promotion";
-        if (SponsorSegment.CATEGORY_INTERACTION.equals(category)) return "Skipped subscribe reminder";
+        if (SponsorBlockLookup.CATEGORY_SELF_PROMO.equals(category)) return "Skipped self-promotion";
+        if (SponsorBlockLookup.CATEGORY_INTERACTION.equals(category)) return "Skipped subscribe reminder";
         return "Skipped sponsor";
     }
 

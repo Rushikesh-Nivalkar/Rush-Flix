@@ -37,37 +37,32 @@
     <div id="status" class="status"></div>
   </div>
   <script>
+    // Sent to the Rush Flix feedback relay (feedback-relay/ in the repo), which files
+    // it as a GitHub issue. No token here — the relay holds it.
+    const RELAY='https://rush-flix-feedback.rushflix.workers.dev/';
     const p=new URLSearchParams(location.search);
-    const tok=p.get('t')||'';
     const ver=p.get('v')||'unknown';
     const btn=document.getElementById('btn');
     const status=document.getElementById('status');
-    if(!tok){
+    if(!RELAY){
       btn.disabled=true;
       status.style.display='block';
       status.className='status err';
-      status.textContent='Invalid link — scan the QR code from the Rush Flix app.';
+      status.textContent='Feedback is not available right now.';
     }
-    const LABELS={bug:'Bug Report',feature:'Feature Request',feedback:'General Feedback'};
-    const EMOJIS={bug:'🐛',feature:'✨',feedback:'💬'};
-    const GH_LABELS={bug:'bug',feature:'enhancement',feedback:'feedback'};
     btn.addEventListener('click',async()=>{
       const type=document.getElementById('type').value;
       const body=document.getElementById('body').value.trim();
       if(!body){alert('Please enter a description.');return;}
       btn.disabled=true;btn.textContent='Submitting…';status.style.display='none';
       try{
-        const r=await fetch('https://api.github.com/repos/Rushikesh-Nivalkar/Rush-Flix/issues',{
+        const r=await fetch(RELAY,{
           method:'POST',
-          headers:{'Authorization':'Bearer '+tok,'Content-Type':'application/json','Accept':'application/vnd.github+json'},
-          body:JSON.stringify({
-            title:'['+LABELS[type]+'] '+body.slice(0,60)+(body.length>60?'…':''),
-            body:'**Type:** '+EMOJIS[type]+' '+LABELS[type]+'\n**App Version:** '+ver+'\n**Submitted via:** Rush Flix Web Form\n\n---\n\n'+body,
-            labels:[GH_LABELS[type]]
-          })
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({type:type,text:body,version:ver,source:'web'})
         });
-        if(!r.ok)throw new Error('GitHub API '+r.status);
-        const d=await r.json();
+        const d=await r.json().catch(function(){return {};});
+        if(!r.ok)throw new Error(d.error||('Error '+r.status));
         status.style.display='block';status.className='status ok';
         status.textContent='✓ Issue #'+d.number+' created. Thank you!';
         btn.textContent='Submitted ✓';

@@ -32,6 +32,13 @@ public class ApkUpdaterPlugin {
     private static final String APK_NAME = "rush-flix-update.apk";
     private static final int MAX_FAILURES = 8;
     private static final long PROGRESS_EVERY_MS = 400;
+    // Only our own GitHub release files are downloaded (src/utils/updateChecker.js
+    // checks the same) …
+    private static final java.util.regex.Pattern OWN_RELEASE = java.util.regex.Pattern.compile(
+        "^https://github\\.com/Rushikesh-Nivalkar/Rush-Flix/releases/download/[^/?#]+/[^/?#]+\\.apk$");
+    // … and only installed when signed with our release key (rush-flix-release.jks;
+    // public certificate fingerprint, not a secret).
+    static final String RELEASE_CERT_SHA256 = "63cfea241c5130b8cbee43d496f78ec6873fa3a870c73b17422cd866cd46d38b";
 
     private final MainActivity activity;
     private final WebView webView;
@@ -75,8 +82,8 @@ public class ApkUpdaterPlugin {
     }
 
     private void startDownload(String url) {
-        if (url == null || !url.startsWith("https://")) {
-            postMessage("{\"type\":\"rushflix_update_error\",\"message\":\"Invalid download link\"}");
+        if (url == null || !OWN_RELEASE.matcher(url).matches()) {
+            postMessage("{\"type\":\"rushflix_update_error\",\"message\":\"This update link isn't from Rush Flix's GitHub\"}");
             return;
         }
         File dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
@@ -161,11 +168,43 @@ public class ApkUpdaterPlugin {
             postMessage("{\"type\":\"rushflix_update_error\",\"message\":\"Storage error\"}");
             return;
         }
+        String bad = verifyApk(apk);
+        if (my != token) return;
+        if (bad != null) {
+            Log.w(TAG, "update refused: " + bad);
+            apk.delete();
+            currentUrl = null;
+            postMessage("{\"type\":\"rushflix_update_error\",\"message\":\"" +
+                escape("The downloaded update isn't signed by Rush Flix, so it wasn't installed") + "\"}");
+            return;
+        }
         handler.post(() -> {
             if (my != token) return;
             currentUrl = null;
             triggerInstall(apk);
         });
+    }
+
+    // null = OK to install. Checks the APK's signature with Google's apksig (v1/v2/v3,
+    // works on every Android version — the system's own archive check can't read
+    // v2-only signatures before Android 9), the signer = our release key, and that it's
+    // this app (not another package).
+    private String verifyApk(File apk) {
+        try {
+            com.android.apksig.ApkVerifier.Result r = new com.android.apksig.ApkVerifier.Builder(apk).build().verify();
+            if (!r.isVerified()) return "signature not valid";
+            java.util.List<java.security.cert.X509Certificate> certs = r.getSignerCertificates();
+            if (certs == null || certs.size() != 1) return "unexpected signers";
+            byte[] d = java.security.MessageDigest.getInstance("SHA-256").digest(certs.get(0).getEncoded());
+            StringBuilder hex = new StringBuilder();
+            for (byte b : d) hex.append(String.format("%02x", b));
+            if (!RELEASE_CERT_SHA256.equals(hex.toString())) return "signed with another key";
+            android.content.pm.PackageInfo pi = activity.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+            if (pi == null || !activity.getPackageName().equals(pi.packageName)) return "not this app";
+            return null;
+        } catch (Throwable e) {
+            return "check failed: " + e;
+        }
     }
 
     // "bytes 100-999/1000" → 1000

@@ -1,6 +1,6 @@
 {
   "name": "rush-flix",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Rush Flix — private Netflix-style TV app for Chromecast, Google TV, Android TV",
   "private": true,
   "scripts": {

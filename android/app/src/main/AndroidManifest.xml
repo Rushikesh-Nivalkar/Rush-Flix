@@ -19,7 +19,7 @@
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="fullUser"
             android:exported="true">
 
             <intent-filter>
@@ -32,12 +32,15 @@
 
         <!-- YouTube player (shared rush-youtube-core; YouTubeBridge.play). On a phone:
              picture-in-picture (Back / minimise / leaving the app) and background play
-             (PlaybackService). On a TV the player turns both off itself. -->
+             (PlaybackService); it turns with the phone (upright: video + details below,
+             sideways: full screen). On a TV it turns all that off and stays landscape
+             itself. The app (MainActivity) also follows the phone; TVs are locked to
+             landscape in code (DataFiles.isTv). -->
         <activity
             android:name="com.rush.youtube.YouTubePlayerActivity"
             android:theme="@style/AppTheme.NoActionBar"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode|navigation"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="fullUser"
             android:supportsPictureInPicture="true"
             android:resizeableActivity="true"
             android:exported="false" />

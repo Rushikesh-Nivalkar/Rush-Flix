@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { CloseIcon } from "./Icons";
 import { trailerUrl } from "../utils/trailerSources";
+import { ytPlay } from "../youtube-core/youtube";
 
 // Trailer player: a plain <iframe> with YouTube's privacy-enhanced player
 // (youtube-nocookie.com), so it works in the Android app (phone + TV), the LG
@@ -13,7 +14,27 @@ const LOAD_TIMEOUT_MS = 8000;
 const YT_ORIGINS = ["https://www.youtube-nocookie.com", "https://www.youtube.com"];
 const NOT_FOUND = "No trailer found.";
 
-export default function TrailerModal({ trailerKey, title, onClose }) {
+// Android app: the trailer plays in the app's own YouTube player (full screen; Back
+// returns here) instead of a YouTube web frame inside the app's page. A frame there
+// could call the app's Android functions (install, open player, …) — so the Android
+// app never creates one. Browser / LG keep the frame below.
+const nativePlayer = () => typeof window !== "undefined" && typeof window.RushYouTube?.play === "function";
+
+export default function TrailerModal(props) {
+  return nativePlayer() ? <NativeTrailer {...props} /> : <WebTrailer {...props} />;
+}
+
+function NativeTrailer({ trailerKey, title, onClose }) {
+  useEffect(() => {
+    if (/^[\w-]{11}$/.test(String(trailerKey || ""))) {
+      ytPlay({ videoId: trailerKey, title: title ? `${title} — Trailer` : "Trailer" });
+    }
+    onClose?.(); // nothing to show here; focus goes back where it was
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
+
+function WebTrailer({ trailerKey, title, onClose }) {
   const url = useRef(trailerUrl(trailerKey, window.location.origin)).current;
   const [status, setStatus] = useState(url ? "Loading trailer…" : NOT_FOUND);
   const [failed, setFailed] = useState(!url);

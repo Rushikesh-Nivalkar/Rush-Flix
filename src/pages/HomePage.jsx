@@ -13,6 +13,9 @@ import { loadHomeLayout } from "../utils/homeLayout";
 import { homeGenreMemory, discoverPath, TABBED_FEEDS } from "../utils/genreBrowse";
 import { isReleased, onlyReleased } from "../utils/release";
 import { focusAndShow } from "../utils/tvNav";
+import { isHiddenOnHome, airedToCheck } from "../utils/watchState";
+import { storage, STORAGE_KEYS } from "../utils/storage";
+import { useLayout } from "../utils/layout";
 
 // Every Home list: 9 titles + a Show More tile = 10 cards (5 fit on screen).
 const SHOW_MORE_ROW_TITLES = 9;
@@ -26,6 +29,7 @@ export default function HomePage({
   onSelect,
   progress,
   inProgress,
+  homeHide = null,
   offline,
   onRetry,
   watched,
@@ -37,9 +41,22 @@ export default function HomePage({
   onShowMore,
   onOpenLibrary,
 }) {
+  // What you've watched / are watching stays out of the rows and the banner: movies
+  // once watched or started (they're in Continue Watching), series once started —
+  // until a newer episode than your last one airs (then the series is back).
+  // `aired` = last aired episode per watched series (seriesAiredCache, checked below).
+  const [aired, setAired] = useState(() => storage.get(STORAGE_KEYS.SERIES_AIRED_CACHE) || {});
+  const hidden = useCallback(
+    (item) => !!homeHide && isHiddenOnHome(item, { ...homeHide, aired }),
+    [homeHide, aired],
+  );
+
   // Browsing shows released titles only — the banner too (an upcoming film was
   // offering "Watch Now"). Continue Watching / Watchlist are the viewer's own, unfiltered.
-  const hero = useMemo(() => trending.find((t) => isReleased(t)), [trending]);
+  const hero = useMemo(
+    () => trending.find((t) => isReleased(t) && !hidden({ ...t, media_type: "movie" })),
+    [trending, hidden],
+  );
 
   const [similarItems, setSimilarItems] = useState([]);
   const [topRatedItems, setTopRatedItems] = useState([]);
@@ -69,7 +86,9 @@ export default function HomePage({
       return null;
     });
   }, []);
-  const expandProps = useMemo(() => ({ expandOnFocus: true, apiKey, onTrailer: openTrailer }), [apiKey, openTrailer]);
+  // Upright phone: a tap opens the title (no widening card — that's the TV remote's look).
+  const screenLayout = useLayout();
+  const expandProps = useMemo(() => ({ expandOnFocus: screenLayout !== "portrait", apiKey, onTrailer: openTrailer }), [apiKey, openTrailer, screenLayout]);
 
   const [layout] = useState(() => loadHomeLayout());
   const { order: rowOrder, visible: rowVisible } = layout;
@@ -269,7 +288,9 @@ export default function HomePage({
     const seenIds = new Set();
     const dedup = (items, limit = Infinity) => {
       if (!items || items.length === 0) return [];
-      const out = items.filter((i) => !seenIds.has(`${i.media_type || "movie"}_${i.id}`)).slice(0, limit);
+      const out = items
+        .filter((i) => !seenIds.has(`${i.media_type || "movie"}_${i.id}`) && !hidden(i))
+        .slice(0, limit);
       out.forEach((i) => seenIds.add(`${i.media_type || "movie"}_${i.id}`));
       return out;
     };
@@ -290,7 +311,37 @@ export default function HomePage({
       else if (id === "genreSeries") result.genreSeries = dedup(genreSeriesItems, N);
     }
     return result;
-  }, [rowOrder, newReleasesItems, similarItems, trendingMovieItems, trendingTVItems, topRatedItems, genreMoviesItems, genreSeriesItems]);
+  }, [rowOrder, newReleasesItems, similarItems, trendingMovieItems, trendingTVItems, topRatedItems, genreMoviesItems, genreSeriesItems, hidden]);
+
+  // Series you've watched that turn up in the rows: has a newer episode aired than
+  // your last one? One TMDB request per series a day (only these few, one at a time).
+  // Until known they stay hidden; a new season brings them back.
+  useEffect(() => {
+    if (!apiKey || offline || !homeHide) return;
+    const ids = airedToCheck(
+      [...newReleasesItems, ...trendingTVItems, ...topRatedItems, ...similarItems, ...genreSeriesItems],
+      { ...homeHide, aired: storage.get(STORAGE_KEYS.SERIES_AIRED_CACHE) || {} },
+    ).slice(0, 15);
+    if (!ids.length) return;
+    let cancelled = false;
+    (async () => {
+      for (const id of ids) {
+        let entry = { s: 0, e: 0, checkedAt: Date.now() };
+        try {
+          const d = await tmdbFetch(`/tv/${id}`, apiKey);
+          const last = d?.last_episode_to_air;
+          if (last) entry = { s: last.season_number || 0, e: last.episode_number || 0, checkedAt: Date.now() };
+        } catch { /* stays hidden for a day */ }
+        if (cancelled) return;
+        const cache = { ...(storage.get(STORAGE_KEYS.SERIES_AIRED_CACHE) || {}), [id]: entry };
+        const keys = Object.keys(cache);
+        if (keys.length > 300) delete cache[keys[0]];
+        storage.set(STORAGE_KEYS.SERIES_AIRED_CACHE, cache);
+        setAired(cache);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [apiKey, offline, homeHide, newReleasesItems, trendingTVItems, topRatedItems, similarItems, genreSeriesItems]);
 
   // Back from the genre grid: put focus back on the Show More tile that opened it
   // (once its row has loaded), instead of leaving the remote with nothing focused.

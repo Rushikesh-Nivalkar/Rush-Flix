@@ -1,0 +1,231 @@
+/* ═══════════════════════════════════════════════════════════════
+   Rush Flix — phone held upright
+   Applies ONLY when <html data-layout="portrait"> (utils/layout.js): a phone or
+   tablet held upright. TVs, Firesticks, LG and phones held sideways keep the TV
+   layout (tv.css) exactly as it was. The side menu stays as it is (user choice).
+   Same brand tokens as the TV (global.css): near-black, Rush Flix red, Bebas Neue
+   + DM Sans. Touch rules: 44px targets, 8px apart, nothing past the screen, no
+   hover-only effects, reduced motion respected.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ── Tokens ─────────────────────────────────────────────────── */
+[data-layout="portrait"] {
+  font-size: 15px;
+  --gutter: 12px;
+  --tap: 44px;
+  --tv-safe: var(--gutter);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  /* 3 posters + a peek of the 4th: rows still say "swipe". Rows start after the menu
+     strip + the section gutter + the row's 0.75rem inner padding. */
+  --row-gap: 10px;
+  --tv-card-w: calc((100vw - var(--tv-rail-w) - 2 * var(--gutter) - 0.75rem - 3 * var(--row-gap)) / 3.3);
+  --tv-card-h: calc(var(--tv-card-w) * 1.5);
+  /* Platforms: 4 logo tiles per row; YouTube: one big 16:9 card + a peek. */
+  --platform-gap: 0.6rem;
+  --platform-tile: calc((100vw - var(--tv-rail-w) - 2 * var(--gutter) - 1.5rem - 3 * var(--platform-gap)) / 4);
+  --yt-card: calc((100vw - var(--tv-rail-w) - 2 * var(--gutter)) * 0.74);
+  touch-action: manipulation;
+}
+
+/* ── Touch: a tap never zooms or rings cards (that's the TV remote's focus look) ── */
+[data-layout="portrait"] .tv-focusable:focus,
+[data-layout="portrait"] .cards-row .card:focus,
+[data-layout="portrait"] .genre-grid .card:focus,
+[data-layout="portrait"] .profile-card:focus,
+[data-layout="portrait"] .episode-card:focus { transform: none; }
+[data-layout="portrait"] .card:active,
+[data-layout="portrait"] .tv-btn:active,
+[data-layout="portrait"] .btn:active,
+[data-layout="portrait"] .episode-card:active { transform: scale(0.97); transition: transform 0.1s ease; }
+
+/* ── App shell ──────────────────────────────────────────────── */
+[data-layout="portrait"] .tv-main {
+  padding-bottom: calc(var(--gutter) + var(--safe-bottom));
+  overscroll-behavior: contain;
+}
+
+/* Side menu: same strip, 44px touch targets. A tap must not leave it stuck open
+   (touch "hover" sticks) — it opens only while something in it has focus. */
+[data-layout="portrait"] .tv-navbar { padding-bottom: calc(1.3 * var(--nav-u) + var(--safe-bottom)); }
+[data-layout="portrait"] .tv-navbar-btn { min-height: var(--tap); }
+[data-layout="portrait"] .tv-navbar-profile { min-height: var(--tap); }
+[data-layout="portrait"] .tv-navbar:hover:not(:focus-within) { width: var(--tv-rail-w); }
+[data-layout="portrait"] .tv-navbar:hover:not(:focus-within)::after { opacity: 0; }
+[data-layout="portrait"] .tv-navbar:hover:not(:focus-within) .tv-navbar-label,
+[data-layout="portrait"] .tv-navbar:hover:not(:focus-within) .tv-navbar-pname,
+[data-layout="portrait"] .tv-navbar:hover:not(:focus-within) .tv-navbar-logo img + img { opacity: 0; }
+
+/* ── Rows ───────────────────────────────────────────────────── */
+[data-layout="portrait"] .section { padding: 6px var(--gutter); margin-bottom: 0.4rem; }
+[data-layout="portrait"] .section-title { font-size: 22px; margin-bottom: 8px; }
+[data-layout="portrait"] .row-title-tabs { gap: 8px; }
+[data-layout="portrait"] .cards-row {
+  gap: var(--row-gap);
+  padding-top: 6px; padding-bottom: 10px;
+  scroll-snap-type: x proximity;
+}
+[data-layout="portrait"] .cards-row .card { scroll-snap-align: start; }
+[data-layout="portrait"] .top-tabs .top-tab { min-height: 40px; padding: 0.42rem 1rem; }
+[data-layout="portrait"] .show-more-icon { width: 2.6rem; height: 2.6rem; font-size: 1.6rem; }
+[data-layout="portrait"] .show-more-label { font-size: 0.9rem; }
+
+/* ── Home banner ────────────────────────────────────────────── */
+[data-layout="portrait"] .hero { height: 64vh; min-height: 420px; max-height: 640px; }
+[data-layout="portrait"] .hero-bg { background-position: center top; }
+[data-layout="portrait"] .hero-gradient {
+  background: linear-gradient(to top, var(--bg) 0%, rgba(10,10,10,0.85) 28%, rgba(10,10,10,0.25) 60%, rgba(10,10,10,0) 100%);
+}
+[data-layout="portrait"] .hero .hero-content {
+  right: 0; max-width: none;
+  padding: 0 var(--gutter) 20px;
+}
+[data-layout="portrait"] .hero-title { font-size: 42px; margin-bottom: 10px; }
+[data-layout="portrait"] .hero-meta { margin-bottom: 10px; }
+[data-layout="portrait"] .hero-overview { font-size: 14px; margin-bottom: 16px; }
+[data-layout="portrait"] .hero-actions { gap: 10px; }
+[data-layout="portrait"] .hero-actions .btn { flex: 1; justify-content: center; min-height: var(--tap); padding: 10px 12px; white-space: nowrap; }
+
+/* ── Movie / series page: stacked ───────────────────────────── */
+/* The backdrop sits at the top (16:9), the text runs below it. */
+[data-layout="portrait"] .detail-hero { display: block; min-height: 0; background: var(--bg); }
+[data-layout="portrait"] .detail-hero-bg,
+[data-layout="portrait"] .detail-hero-gradient { bottom: auto; height: calc((100vw - var(--tv-rail-w)) * 0.5625 + 24px); }
+[data-layout="portrait"] .detail-hero-gradient {
+  background: linear-gradient(to bottom, rgba(10,10,10,0.05) 0%, rgba(10,10,10,0.35) 55%, var(--bg) 100%);
+}
+[data-layout="portrait"] .detail-hero-content {
+  flex-direction: column; align-items: stretch; gap: 0;
+  padding: calc((100vw - var(--tv-rail-w)) * 0.5625 - 28px) var(--gutter) 12px;
+}
+[data-layout="portrait"] .back-btn { top: 8px; left: var(--gutter); min-height: var(--tap); }
+[data-layout="portrait"] .detail-poster-wrap { display: none; }
+[data-layout="portrait"] .detail-info { gap: 10px; padding-bottom: 0; }
+[data-layout="portrait"] .detail-title { font-size: 34px; line-height: 1.05; }
+[data-layout="portrait"] .detail-meta { font-size: 0.9rem; gap: 10px; }
+[data-layout="portrait"] .detail-overview {
+  max-width: none; font-size: 0.95rem; line-height: 1.55;
+  display: block; -webkit-line-clamp: unset; overflow: visible;
+}
+/* Buttons: two per row, the first (Watch / Resume) full width. */
+[data-layout="portrait"] .detail-actions {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px;
+}
+[data-layout="portrait"] .detail-actions .tv-btn {
+  justify-content: center; min-height: var(--tap); padding: 10px 12px;
+  font-size: 0.9rem; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+[data-layout="portrait"] .detail-actions > .tv-btn:first-child { grid-column: 1 / -1; }
+[data-layout="portrait"] .detail-section { padding: 0 var(--gutter); }
+[data-layout="portrait"] .detail-section.section { padding-top: 10px; padding-bottom: 10px; }
+[data-layout="portrait"] .detail-episodes { padding: 0 var(--gutter) 24px; }
+
+/* Seasons + episodes */
+[data-layout="portrait"] .season-tabs { padding: 12px 0 8px; }
+[data-layout="portrait"] .season-tab { min-height: var(--tap); padding: 0.5rem 1.1rem; }
+[data-layout="portrait"] .season-actions .tv-btn { min-height: var(--tap); }
+[data-layout="portrait"] .episode-card { gap: 10px; padding: 8px; align-items: center; }
+[data-layout="portrait"] .ep-still { width: 120px; height: 68px; }
+[data-layout="portrait"] .ep-name { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+[data-layout="portrait"] .ep-overview { font-size: 0.8rem; }
+
+/* ── Show More grid, Library ────────────────────────────────── */
+[data-layout="portrait"] .genre-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px var(--row-gap); padding: 6px 0 0; }
+[data-layout="portrait"] .genre-grid .card { width: auto; }
+[data-layout="portrait"] .library-header { padding: var(--gutter) var(--gutter) 0; }
+[data-layout="portrait"] .library-title { font-size: 2rem; }
+[data-layout="portrait"] .library-section { padding: 0 var(--gutter) var(--gutter); }
+
+/* ── Platforms ──────────────────────────────────────────────── */
+[data-layout="portrait"] .platform-row { gap: var(--platform-gap); }
+[data-layout="portrait"] .platform-row + .platform-row { margin-top: -0.4rem; }
+
+/* ── Live TV: genres become a sideways row of chips above the channels ── */
+[data-layout="portrait"] .live-tv-layout { height: calc(var(--app-h, 100vh) - var(--tv-navbar-h) - var(--tv-top-offset)); }
+[data-layout="portrait"] .live-tv-main { flex-direction: column; }
+[data-layout="portrait"] .live-tv-sidebar {
+  width: auto; min-width: 0; max-width: none; flex-shrink: 0;
+  display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden;
+  padding: 8px var(--gutter); border-right: none; border-bottom: 1px solid rgba(255,255,255,0.07);
+}
+[data-layout="portrait"] .live-tv-sidebar-title { display: none; }
+[data-layout="portrait"] .live-tv-group-btn {
+  width: auto; flex-shrink: 0; display: inline-flex; align-items: center;
+  min-height: var(--tap); padding: 0 14px; border-radius: 999px; background: rgba(255,255,255,0.06);
+  overflow: visible;
+}
+[data-layout="portrait"] .live-tv-group-btn:focus { box-shadow: inset 0 0 0 2px var(--red); }
+[data-layout="portrait"] .live-lang-row { padding: 8px var(--gutter); }
+[data-layout="portrait"] .live-lang-btn { min-height: 40px; }
+[data-layout="portrait"] .live-tv-panel { padding: var(--gutter); }
+[data-layout="portrait"] .live-tv-search-bar { padding: 0 0 8px; }
+[data-layout="portrait"] .live-tv-search-bar .search-input-wrap { width: 100%; padding: 0; border-bottom: none; }
+[data-layout="portrait"] .live-tv-search-bar .search-input { min-height: var(--tap); }
+[data-layout="portrait"] .live-channel-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+
+/* ── YouTube tab ────────────────────────────────────────────── */
+[data-layout="portrait"] .yt-top { flex-wrap: wrap; gap: 8px; margin: 0 var(--gutter) 8px; }
+[data-layout="portrait"] .yt-search { flex: 1 1 100%; max-width: none; }
+[data-layout="portrait"] .yt-me { min-height: var(--tap); max-width: 100%; }
+[data-layout="portrait"] .yt-tabbar {
+  flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 0 6px; padding: 0 var(--gutter);
+}
+[data-layout="portrait"] .yt-tabbar::-webkit-scrollbar { display: none; }
+[data-layout="portrait"] .yt-tabbar .top-tabs { flex-shrink: 0; }
+[data-layout="portrait"] .yt-channel-name { margin-left: var(--gutter); }
+[data-layout="portrait"] .yt-note { padding: 1rem var(--gutter); }
+[data-layout="portrait"] .yt-panel-box { width: calc(100vw - 2 * var(--gutter)); padding: 1.2rem 1rem; max-height: 88vh; overflow-y: auto; }
+[data-layout="portrait"] .yt-signin-body { flex-direction: column; align-items: center; gap: 1rem; text-align: center; }
+[data-layout="portrait"] .yt-signin-code { font-size: 1.8rem; }
+[data-layout="portrait"] .yt-panel-actions { flex-wrap: wrap; }
+[data-layout="portrait"] .yt-panel-actions > * { flex: 1 1 auto; min-height: var(--tap); }
+
+/* ── Settings: the tab list becomes a sideways row under the page top ── */
+[data-layout="portrait"] .tv-settings-layout {
+  flex-direction: column;
+  height: calc(var(--app-h, 100vh) - var(--tv-navbar-h) - var(--tv-top-offset) - var(--tv-safe));
+}
+[data-layout="portrait"] .tv-settings-sidebar {
+  width: auto; flex-direction: row; flex-shrink: 0; gap: 8px;
+  overflow-x: auto; overflow-y: hidden; padding: 4px var(--gutter) 10px;
+  border-right: none; border-bottom: 1px solid var(--border);
+}
+[data-layout="portrait"] .tv-settings-sidebar-title { display: none; }
+[data-layout="portrait"] .tv-settings-tab {
+  width: auto; flex-shrink: 0; white-space: nowrap; min-height: var(--tap); padding: 0 14px;
+}
+[data-layout="portrait"] .tv-settings-tab:focus { box-shadow: none; }
+[data-layout="portrait"] .tv-settings-panel { padding: var(--gutter); }
+
+/* ── Search ─────────────────────────────────────────────────── */
+[data-layout="portrait"] .modal-overlay { padding: calc(var(--gutter) + var(--tv-top-offset)) var(--gutter) var(--gutter); }
+[data-layout="portrait"] .search-box { width: 100%; max-width: none; }
+[data-layout="portrait"] .search-input-wrap { width: 100%; }
+[data-layout="portrait"] .search-input { font-size: 1.1rem; padding: 0.8rem 1rem; }
+[data-layout="portrait"] .search-results { max-height: calc(var(--app-h, 100vh) - 9rem); }
+
+/* ── Dialogs ────────────────────────────────────────────────── */
+[data-layout="portrait"] .audio-panel { padding: var(--gutter); }
+[data-layout="portrait"] .audio-panel-box { width: 100%; padding: 1.2rem 1rem; max-height: 88vh; }
+[data-layout="portrait"] .audio-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+[data-layout="portrait"] .audio-opt { min-height: 3.2rem; }
+[data-layout="portrait"] .trailer-modal { width: calc(100vw - 2 * var(--gutter)); }
+
+/* ── Who's watching + token setup (outside the scrolling page) ── */
+[data-layout="portrait"] .profile-page {
+  height: var(--app-h, 100vh); min-height: 0; overflow-y: auto;
+  justify-content: flex-start; gap: 1.6rem; padding: calc(24px + var(--tv-top-offset)) var(--gutter) calc(24px + var(--safe-bottom));
+}
+[data-layout="portrait"] .rushflix-lockup { height: 7rem; }
+[data-layout="portrait"] .profile-grid { gap: 12px; max-width: 100%; }
+[data-layout="portrait"] .profile-card { width: calc((100vw - 2 * var(--gutter) - 24px) / 3); padding: 12px 6px; }
+[data-layout="portrait"] .manage-list { width: 100%; }
+[data-layout="portrait"] .manage-row-actions { flex-wrap: wrap; }
+[data-layout="portrait"] .apikey-modal { overflow-y: auto; padding: calc(var(--gutter) + var(--tv-top-offset)) var(--gutter) var(--gutter); align-items: flex-start; }
+[data-layout="portrait"] .apikey-box { padding: 20px 16px; margin: auto 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-layout="portrait"] .card:active,
+  [data-layout="portrait"] .tv-btn:active,
+  [data-layout="portrait"] .btn:active,
+  [data-layout="portrait"] .episode-card:active { transform: none; }
+}

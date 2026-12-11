@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { PlayIcon } from "./Icons";
 import RushFlixLogo from "./RushFlixLogo";
-import { relayPort } from "../utils/relay";
+import { startRelay, stopRelay, relayBase, phoneSetupUrl, tokenStatusUrl } from "../utils/relay";
 
 const TMDB_BASE = "https://api.themoviedb.org/3";
 
@@ -47,8 +47,6 @@ function errorMessage(reason, status) {
 export default function SetupScreen({ onSave, onSkip, skipLabel }) {
   // Detect Capacitor (APK mode) vs web server mode
   const isCapacitor = !!(window.Capacitor?.isNativePlatform?.());
-  const port = relayPort();
-  const apiBase = isCapacitor ? `http://localhost:${port}` : "";
 
   const isLan = !isCapacitor && (
     window.location.hostname !== "localhost" &&
@@ -57,18 +55,33 @@ export default function SetupScreen({ onSave, onSkip, skipLabel }) {
 
   const [tab, setTab] = useState("qr");
   const [deviceIp, setDeviceIp] = useState(null);
+  // APK: the token server runs only while the QR tab is open, with a one-time code
+  // (utils/relay.js). relayGen bumps → a fresh server + code ("Show a new code").
+  const [relay, setRelay] = useState(null);
+  const [relayGen, setRelayGen] = useState(0);
+  const [relayFailed, setRelayFailed] = useState(false);
 
-  // In APK mode, fetch device's LAN IP from NanoHTTPD
   useEffect(() => {
-    if (!isCapacitor) return;
-    fetch(`${apiBase}/api/my-ip`)
+    if (!isCapacitor || tab !== "qr") return;
+    const r = startRelay();
+    setRelay(r);
+    setRelayFailed(!r);
+    return () => { stopRelay(); setRelay(null); };
+  }, [isCapacitor, tab, relayGen]);
+
+  const apiBase = isCapacitor ? (relay ? relayBase(relay) : null) : "";
+
+  // In APK mode, fetch device's LAN IP from the token server
+  useEffect(() => {
+    if (!isCapacitor || !relay) return;
+    fetch(`${relayBase(relay)}/api/my-ip`)
       .then((r) => r.json())
       .then((d) => { if (d.ip) setDeviceIp(d.ip); })
       .catch(() => {});
-  }, [isCapacitor, apiBase]);
+  }, [isCapacitor, relay]);
 
   const phoneUrl = isCapacitor
-    ? (deviceIp ? `http://${deviceIp}:${port}/?setup=phone` : null)
+    ? (deviceIp && relay ? phoneSetupUrl(deviceIp, relay) : null)
     : (isLan ? `http://${window.location.host}/?setup=phone` : null);
 
   // Manual entry state
@@ -78,7 +91,8 @@ export default function SetupScreen({ onSave, onSkip, skipLabel }) {
   const inputRef = useRef(null);
 
   // QR polling state
-  const [pollStatus, setPollStatus] = useState("waiting"); // waiting | validating | error
+  const [pollStatus, setPollStatus] = useState("waiting"); // waiting | validating | error | expired
+  const [pollGen, setPollGen] = useState(0); // bump = poll again ("Try again")
   const onSaveRef = useRef(onSave);
   useEffect(() => { onSaveRef.current = onSave; }, [onSave]);
 
@@ -92,14 +106,18 @@ export default function SetupScreen({ onSave, onSkip, skipLabel }) {
 
   // Poll token-status every 2s when QR tab is active
   useEffect(() => {
-    if (tab !== "qr" || !phoneUrl) return;
+    if (tab !== "qr" || !phoneUrl || apiBase == null) return;
     setPollStatus("waiting");
     setError(null);
+    const statusUrl = relay ? tokenStatusUrl(relay) : `${apiBase}/api/token-status`;
+    let misses = 0; // server gone (10-minute limit / too many wrong codes) → "expired"
 
     const poll = async () => {
       try {
-        const res = await fetch(`${apiBase}/api/token-status`);
+        const res = await fetch(statusUrl);
+        if (res.status === 403) throw new Error("code");
         const data = await res.json();
+        misses = 0;
         if (!data.token) return;
 
         clearInterval(intervalId);
@@ -111,12 +129,17 @@ export default function SetupScreen({ onSave, onSkip, skipLabel }) {
           setPollStatus("error");
           setError(errorMessage(result.reason, result.status));
         }
-      } catch {}
+      } catch {
+        if (isCapacitor && ++misses >= 3) {
+          clearInterval(intervalId);
+          setPollStatus("expired");
+        }
+      }
     };
 
     const intervalId = setInterval(poll, 2000);
     return () => clearInterval(intervalId);
-  }, [tab, phoneUrl, apiBase]);
+  }, [tab, phoneUrl, apiBase, relay, isCapacitor, pollGen]);
 
   // Manual submit
   const handleSubmit = async () => {
@@ -196,9 +219,23 @@ export default function SetupScreen({ onSave, onSkip, skipLabel }) {
                       className="tv-btn tv-btn-ghost tv-focusable"
                       tabIndex={0}
                       style={{ marginTop: 8 }}
-                      onClick={() => { setPollStatus("waiting"); setError(null); }}
+                      onClick={() => { setError(null); setPollGen((g) => g + 1); }}
                     >
                       Try again
+                    </button>
+                  </div>
+                )}
+                {pollStatus === "expired" && (
+                  <div className="apikey-error-box">
+                    <div className="apikey-error-title">⚠ This QR code has expired</div>
+                    <div className="apikey-error-body">For safety it only works for 10 minutes. Show a new one and scan again.</div>
+                    <button
+                      className="tv-btn tv-btn-ghost tv-focusable"
+                      tabIndex={0}
+                      style={{ marginTop: 8 }}
+                      onClick={() => { setDeviceIp(null); setRelayGen((g) => g + 1); }}
+                    >
+                      Show a new code
                     </button>
                   </div>
                 )}
@@ -209,7 +246,9 @@ export default function SetupScreen({ onSave, onSkip, skipLabel }) {
                   <>
                     <div style={{ fontSize: 36, marginBottom: 12 }}>📡</div>
                     <p className="apikey-sub">
-                      Getting device IP… make sure the TV is connected to Wi-Fi.
+                      {relayFailed
+                        ? "Phone setup couldn't start on this device."
+                        : "Getting device IP… make sure the TV is connected to Wi-Fi."}
                       <br /><br />
                       Or use <strong>Enter Manually</strong> to paste the token directly.
                     </p>

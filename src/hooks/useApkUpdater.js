@@ -13,6 +13,9 @@ export function useApkUpdater() {
 
   useEffect(() => {
     function onMessage(e) {
+      // Only the app's own messages (the updater posts from the top frame); a frame
+      // inside the page could otherwise fake progress or "done".
+      if (e.source !== window) return;
       const d = e.data;
       if (!d || typeof d.type !== "string") return;
       switch (d.type) {

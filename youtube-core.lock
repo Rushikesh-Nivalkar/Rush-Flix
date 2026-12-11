@@ -1,12 +1,13 @@
 # Synced from rush-youtube-core - do not edit the synced files in this app.
-core 2.1.0
-synced 2026-12-09 13:44
+core 2.2.0
+synced 2026-12-11 17:14
 D34DEBAF02DF5F06  android/app/src/main/java/com/rush/youtube/DashErrorPolicy.java
 5F35C4014FAD3CEA  android/app/src/main/java/com/rush/youtube/PlaybackService.java
 D1A53B041C8CD6B2  android/app/src/main/java/com/rush/youtube/SabrErrorPolicy.java
+E90C95DBFFDED0F1  android/app/src/main/java/com/rush/youtube/SponsorBlockLookup.java
 76A11F92E58069F2  android/app/src/main/java/com/rush/youtube/StreamCache.java
 FB5D5B14D84A8E23  android/app/src/main/java/com/rush/youtube/YouTubeBridge.java
-EEA0CE7A5E188941  android/app/src/main/java/com/rush/youtube/YouTubePlayerActivity.java
+93B9DEDDF3006D11  android/app/src/main/java/com/rush/youtube/YouTubePlayerActivity.java
 554CDA3A363BE1CE  android/app/libs/youtube/commons-io.aar
 53F1B6CEECD2B371  android/app/libs/youtube/ENGINE.txt
 DC3026AA9A5232C4  android/app/libs/youtube/exoplayer-core.aar

@@ -158,7 +158,11 @@ The YouTube engine (SmartTube's, MIT), the native player and the JS bridge are s
 - `src/youtube-core/youtube.js` (JS helpers)
 - `youtube-core.lock` (core version + file hashes)
 
-To change any of it: edit `rush-youtube-core`, bump its `CORE_VERSION`, run `rush-youtube-core\scripts\sync-to-app.ps1 -App <app>` for Rush Flix **and** Rush-Tube, then test both. Rush Flix's own part is the YouTube page (`src/pages/YouTubePage.jsx`), the player's manifest entry (landscape; picture-in-picture + the `PlaybackService` for phones — the player turns both off on a TV) and the backup rules.
+To change any of it: edit `rush-youtube-core`, bump its `CORE_VERSION`, run `rush-youtube-core\scripts\sync-to-app.ps1 -App <app>` for Rush Flix **and** Rush-Tube, then test both. Rush Flix's own part is the YouTube page (`src/pages/YouTubePage.jsx`), the player's manifest entry (fullUser: turns with a phone, the core keeps it landscape on a TV; picture-in-picture + the `PlaybackService` for phones — the player turns both off on a TV) and the backup rules.
+
+### Phone held upright (`src/utils/layout.js`, `src/styles/phone.css`)
+
+`startLayout()` sets `<html data-layout="portrait|tv">`: **portrait** only for a phone or tablet held upright (not a TV: `RushFlixBridge.isTv()` / webOS). Everything in `phone.css` is scoped to `[data-layout="portrait"]`, so TVs and sideways phones keep the TV layout untouched. Upright: posters 3 + a peek per row (`--tv-card-w`), stacked movie / series pages, Live TV genres and Settings tabs as sideways chip rows, 4 platform logos per row, 44px touch targets; the side menu stays. React reads it with `useLayout()` (Home / Platforms turn off the widening cards). Android: both activities are `fullUser`; `MainActivity` and the YouTube player lock TVs to landscape in code.
 
 ### TV navigation (`src/utils/tvNav.js`)
 - Row-based: focusables are grouped into rows by vertical centre; Left/Right within a row, Up/Down to the nearest item of the next row.
@@ -201,7 +205,7 @@ Rush-Flix/
 │   │   ├── MediaCard.jsx         # Poster card with progress bar + D-pad focus
 │   │   ├── SetupScreen.jsx       # First-run TMDB setup (QR pairing / manual entry)
 │   │   ├── UpdateDialog.jsx      # Update banner/dialog: APK download+install, IPK link on webOS
-│   │   ├── FeedbackSection.jsx   # Settings → Feedback (GitHub Issues)
+│   │   ├── FeedbackSection.jsx   # Settings → Feedback (sent via feedback-relay/ → GitHub Issues; no token in the app)
 │   │   ├── SearchModal.jsx       # Full-screen search
 │   │   └── TrailerModal.jsx      # YouTube trailer overlay
 │   ├── pages/
@@ -234,7 +238,16 @@ Rush-Flix/
 │   └── package-webos.js          # webOS IPK builder
 │   (TV banner / icons / splash come from projects/rush-flix-website/brand/build_assets.py)
 ├── docs/
-│   ├── feedback.html             # Feedback web form (GitHub Pages)
+│   ├── feedback.html             # Feedback web form (GitHub Pages; posts to feedback-relay/)
 │   └── DEVELOPMENT.md            # This file
 └── appinfo.json                  # webOS manifest
 ```
+
+## Details kept out of the README (moved 2026-12-11)
+
+The README is a user guide only. Background that used to live there:
+- **Ad blocker lists:** HaGeZi Pro, Pop-Up Ads and Threat Intel (mini), plus the FMHY filterlist (`npm run update:blocklist` before each release → `assets/adblock/domains.txt`).
+- **Servers:** Cineby first, then Vidrock, VixSrc and VidNest (`src/utils/api.js getServerUrls`); the Android app follows Cineby's address changes by itself.
+- **Updater bug in 2.5.0–2.7.0:** their in-app update can't reach GitHub; users on those versions install the latest APK once by hand.
+- **LG:** paused from 3.0.0; v2.11.5 is the last IPK. LG's Developer Mode expiry removes the app.
+

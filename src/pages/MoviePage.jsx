@@ -1,10 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import {
   tmdbFetch, imgUrl, fetchAnilistData, cleanAnilistDescription,
-  isAnimeContent, getSourceUrl, getServerUrls,
+  isAnimeContent, getSourceUrl,
 } from "../utils/api";
-import AudioPicker, { useAudioLanguage } from "../components/AudioPicker";
-import { canProbeAudio } from "../utils/audioLang";
+import AudioButton, { useAudioLanguage } from "../components/AudioPicker";
+import { canProbeAudio, probeUrlFor } from "../utils/audioLang";
 import {
   PlayIcon, BookmarkIcon, BookmarkFillIcon, BackIcon,
   StarIcon, FilmIcon, WatchedIcon, TrailerIcon,
@@ -127,12 +127,12 @@ export default function MoviePage({
 
   const restricted = isRestricted(ageRating?.minAge, getAgeLimitSetting(storage));
 
-  // Audio picker: the stream's real languages, checked hidden in the background
-  // (Android). Not checked for restricted titles — they can't be played here.
+  // Audio button: picked per movie, there at once; the stream's real languages are
+  // checked hidden in the background (Android). Restricted titles can't be played here.
   const audio = useAudioLanguage(
     progressKey,
     details?.original_language || item.original_language,
-    !restricted && canProbeAudio() ? getServerUrls("movie", item.id)[0]?.url : null,
+    !restricted && canProbeAudio() ? probeUrlFor("movie", item.id) : null,
   );
 
   if (playing) {
@@ -151,6 +151,8 @@ export default function MoviePage({
         prefilledUrl={getSourceUrl("movie", item.id)}
         skipGate={true}
         audioLang={audio.lang}
+        audioKey={audio.key}
+        audioOriginal={audio.original}
       />
     );
   }
@@ -213,6 +215,7 @@ export default function MoviePage({
                   <TrailerIcon /> Trailer
                 </button>
               )}
+              {!restricted && <AudioButton audio={audio} />}
               <button className="tv-btn tv-btn-ghost tv-focusable" tabIndex={0} onClick={onSave}>
                 {isSaved ? <BookmarkFillIcon /> : <BookmarkIcon />}
                 {isSaved ? "Saved" : "Watchlist"}
@@ -225,13 +228,13 @@ export default function MoviePage({
                 <WatchedIcon /> {isWatched ? "Unwatch" : "Mark Watched"}
               </button>
             </div>
-            {!restricted && <AudioPicker codes={audio.codes} value={audio.lang} onChange={audio.pick} />}
           </div>
         </div>
       </div>
 
       {/* Rest of the franchise, release order (only when this movie is part of one) */}
       <WatchOrderRow
+        id={item.id}
         type="movie"
         details={details}
         apiKey={apiKey}
@@ -243,7 +246,7 @@ export default function MoviePage({
 
       {/* Similar movies */}
       {similar.length > 0 && (
-        <div className="section" style={{ padding: "0 48px" }}>
+        <div className="section detail-section">
           <div className="section-title">More Like This</div>
           <div className="cards-row">
             {similar.map((m) => (

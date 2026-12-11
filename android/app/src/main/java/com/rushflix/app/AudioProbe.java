@@ -23,7 +23,8 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.util.Collections;
 
-// Audio languages of a title BEFORE it's played (movie / series page "Audio" picker).
+// Audio languages of a title BEFORE it's played (movie / series page "Audio" button:
+// the list is always there, this only marks which languages the stream has).
 //
 // AUDIO_HOOK runs in every frame of a player page. Whenever the player loads an HLS
 // master playlist it reads the audio renditions (#EXT-X-MEDIA:TYPE=AUDIO →
@@ -34,8 +35,8 @@ import java.util.Collections;
 //
 // AudioProbe loads the first server's player in a hidden, muted WebView behind the
 // app, presses its Play like the overlay does, waits for the master playlist, then
-// throws the WebView away. ~10–20 s; gives up after PROBE_TIMEOUT_MS. Nothing of
-// this is ever shown — no list means no picker.
+// throws the WebView away. ~10–20 s; gives up after PROBE_TIMEOUT_MS (answer "",
+// "couldn't check"). Nothing of this is ever shown.
 final class AudioProbe {
     private static final String TAG = "AudioProbe";
     private static final long PROBE_TIMEOUT_MS = 30000;
@@ -115,7 +116,10 @@ final class AudioProbe {
         }
         web.addJavascriptInterface(new Object() {
             @JavascriptInterface public String wanted() { return ""; }
-            @JavascriptInterface public void found(String csv) { handler.post(() -> finish(csv)); }
+            // "none" = the stream has one audio track ("" stays "couldn't check" — timeout).
+            @JavascriptInterface public void found(String csv) {
+                handler.post(() -> finish(csv == null || csv.isEmpty() ? "none" : csv));
+            }
         }, "RushFlixAudio");
         web.setWebChromeClient(new WebChromeClient() {
             @Override

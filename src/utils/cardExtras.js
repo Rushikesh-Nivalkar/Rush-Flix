@@ -1,7 +1,7 @@
 // Data + pickers for the Home-page expanded card (CardExpand).
 
 export const cardExtrasPath = (type, id) =>
-  `/${type === "tv" ? "tv" : "movie"}/${id}?append_to_response=videos,credits,images&include_image_language=en,null`;
+  `/${type === "tv" ? "tv" : "movie"}/${id}?append_to_response=videos,credits,images,external_ids&include_image_language=en,null`;
 
 // One shared request per title: started when a card gets focus (prefetch, during
 // the short wait before it widens) and reused when the details render.

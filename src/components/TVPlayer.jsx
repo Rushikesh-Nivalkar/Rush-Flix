@@ -4,6 +4,7 @@ import {
   getServerUrls, serverForUrl, rememberGoodServer,
 } from "../utils/api";
 import { keepAwake } from "../utils/platform";
+import { parseFound, storeFound, missingNotice } from "../utils/audioLang";
 
 const UP_NEXT_DELAY = 10;
 
@@ -34,8 +35,11 @@ export default function TVPlayer({
   currentEpIndex = -1,
   onNextEpisode = null,
   onEpisodeChange = null,
-  // Audio language code from the page's Audio picker / default rule (Android only)
+  // Audio language from the page's Audio button (Android only): the code to play,
+  // the title's key in the language cache and its own language.
   audioLang = "",
+  audioKey = "",
+  audioOriginal = "",
   // Network
   offline = false,
   skipGate = false,
@@ -216,13 +220,28 @@ export default function TVPlayer({
     // Audio language picked on the movie / series page: the player makes it the
     // stream's default track (AudioProbe.AUDIO_HOOK). "" = the stream's own default.
     try { bridge.setAudioLang?.(audioLang || ""); } catch { /* older app */ }
+    // The player reports the languages of the stream it loaded: remembered for the
+    // page's Audio list, and a short note (once per Watch) if the pick isn't there.
+    let noted = false;
+    window.__rfAudioPlayerFound = (csv) => {
+      const codes = parseFound(csv);
+      if (!codes) return;
+      if (audioKey) storeFound(audioKey, codes);
+      const note = noted ? "" : missingNotice(audioLang, codes, audioOriginal);
+      if (!note) return;
+      noted = true;
+      try { bridge.notice?.(note); } catch { /* older app */ }
+    };
     if (servers && typeof bridge.openPlayerServers === "function") {
       bridge.openPlayerServers(JSON.stringify(servers), seekTo);
     } else {
       bridge.openPlayer(url, seekTo);
     }
-    return () => { try { bridge.closePlayer(); } catch {} };
-  }, [url, mode]); // initialTimestamp / servers excluded — don't reopen on prop update
+    return () => {
+      window.__rfAudioPlayerFound = null;
+      try { bridge.closePlayer(); } catch {}
+    };
+  }, [url, mode]); // initialTimestamp / servers / audio excluded — don't reopen on prop update
 
   // Listen for progress and player-closed messages from the native bridge.
   // rushflix_progress: relayed by RushFlixProgress JavascriptInterface every 5s.
@@ -231,6 +250,9 @@ export default function TVPlayer({
   useEffect(() => {
     if (mode !== "iframe") return;
     const handler = (e) => {
+      // Android: these come from the app itself (top frame) — never from a frame
+      // inside the page pretending to be the player.
+      if (window.RushFlixBridge && e.source !== window) return;
       const d = e.data;
       if (!d || typeof d !== "object") return;
       if (d.type === "rushflix_progress") {

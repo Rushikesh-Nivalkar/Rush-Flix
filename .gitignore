@@ -39,3 +39,7 @@ public/installer-sidebar.bmp
 public/version.json
 .github/workflows/build.yml
 scripts/release.mjs
+
+# Feedback relay (Cloudflare Worker): local wrangler state / secrets
+.wrangler/
+feedback-relay/.dev.vars

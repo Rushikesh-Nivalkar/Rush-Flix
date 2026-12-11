@@ -1,45 +1,145 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
-  canProbeAudio, cachedAudio, probeAudio, cancelAudioProbe,
-  defaultAudio, languageName, getAudioChoice, setAudioChoice,
+  canPickAudio, canProbeAudio, cachedAudio, probeAudio, cancelAudioProbe,
+  originalCode, languageName, languageList, availability,
+  getAudioChoice, setAudioChoice,
 } from "../utils/audioLang";
+import { AudioIcon } from "./Icons";
 
-// Page state for the Audio picker. key = "movie_<id>" / "tv_<id>"; probeUrl = the
-// player URL Watch would open first. Returns the languages found (only once the
-// hidden check is done) and the language Watch should use — the default rule
-// applies even before / without a list.
+// Page state for the Audio button. key = "movie_<id>" / "tv_<id>" (a series shares
+// one choice across its episodes); probeUrl = the player URL Watch would open first.
+// The language is there at once (the pick, else the title's own language); the
+// hidden check only adds what the stream really has (found: null = not known yet).
 export function useAudioLanguage(key, original, probeUrl) {
-  const [codes, setCodes] = useState(() => cachedAudio(key) || []);
+  const [found, setFound] = useState(() => cachedAudio(key));
+  const [checking, setChecking] = useState(false);
   const [choice, setChoice] = useState(() => getAudioChoice(key));
+
   useEffect(() => {
-    if (!probeUrl || !canProbeAudio()) return;
+    if (!probeUrl || !canProbeAudio() || cachedAudio(key)) return;
     let live = true;
-    probeAudio(key, probeUrl).then((c) => { if (live) setCodes(c); });
-    return () => { live = false; cancelAudioProbe(); };
+    setChecking(true);
+    probeAudio(key, probeUrl).then((codes) => {
+      if (!live) return;
+      setChecking(false);
+      if (codes) setFound(codes);
+    });
+    return () => { live = false; setChecking(false); cancelAudioProbe(key); };
   }, [key, probeUrl]);
-  const lang = choice && (!codes.length || codes.includes(choice)) ? choice : defaultAudio(original, codes);
-  const pick = (c) => { setChoice(c); setAudioChoice(key, c); };
-  return { codes, lang, pick };
+
+  // The real player also reports the stream's languages (audioLang.storeFound).
+  useEffect(() => {
+    const onFound = (e) => {
+      if (e.detail?.key !== key) return;
+      setFound(cachedAudio(key));
+      setChecking(false);
+    };
+    window.addEventListener("rf-audio-found", onFound);
+    return () => window.removeEventListener("rf-audio-found", onFound);
+  }, [key]);
+
+  const orig = originalCode(original);
+  const lang = choice || orig;
+  const pick = useCallback((c) => { setChoice(c); setAudioChoice(key, c); }, [key]);
+  return { key, found, checking, lang, original: orig, pick };
 }
 
-// "Audio  [ English | Hindi ]" — only when the stream really has 2+ languages.
-export default function AudioPicker({ codes, value, onChange }) {
-  if (!codes || codes.length < 2) return null;
+// "Audio · Hindi" next to Watch / Trailer. Opens the language list at once.
+export default function AudioButton({ audio }) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  if (!canPickAudio()) return null;
+  const missing = availability(audio.lang, audio.found, audio.original) === "no";
   return (
-    <div className="detail-audio">
-      <span className="detail-audio-label">Audio</span>
-      <div className="top-tabs" role="tablist" aria-label="Audio language">
-        {codes.map((c) => (
-          <button
-            key={c}
-            className={`top-tab${value === c ? " top-tab--active" : ""}`}
-            role="tab"
-            aria-selected={value === c}
-            tabIndex={0}
-            onClick={() => onChange(c)}
-          >{languageName(c)}</button>
-        ))}
+    <>
+      <button
+        className="tv-btn tv-btn-ghost tv-focusable audio-btn"
+        tabIndex={0}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        <AudioIcon /> Audio · {languageName(audio.lang)}
+        {missing && <span className="audio-btn-note">not in stream</span>}
+      </button>
+      {open && <AudioDialog audio={audio} onClose={close} />}
+    </>
+  );
+}
+
+function statusLine(audio) {
+  if (audio.checking && !audio.found) return "Checking which languages this stream has…";
+  if (!audio.found) return "Couldn't check this stream yet. Your pick plays if the stream has it.";
+  if (!audio.found.length) return "This stream has one audio track.";
+  return `In this stream: ${audio.found.map(languageName).join(", ")}`;
+}
+
+// The language list. data-nav-trap keeps the remote inside (tvNav); Back closes it
+// (keys here, window.__dialogClose on Android). Picking closes it too.
+function AudioDialog({ audio, onClose }) {
+  const listRef = useRef(null);
+
+  useEffect(() => {
+    const opener = document.activeElement;
+    const box = listRef.current;
+    (box?.querySelector(".audio-opt--on") || box?.querySelector(".audio-opt"))?.focus({ preventScroll: false });
+    return () => { if (opener?.isConnected) opener.focus({ preventScroll: true }); };
+  }, []);
+
+  useEffect(() => {
+    window.__dialogClose = onClose;
+    const handler = (e) => {
+      if (e.key !== "Escape" && e.key !== "Backspace" && e.key !== "GoBack") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      onClose();
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => {
+      if (window.__dialogClose === onClose) window.__dialogClose = null;
+      window.removeEventListener("keydown", handler, true);
+    };
+  }, [onClose]);
+
+  const list = languageList(audio.original, audio.found);
+  return createPortal(
+    <div
+      className="audio-panel"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Audio language"
+      data-nav-trap
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="audio-panel-box">
+        <div className="audio-panel-title">Audio language</div>
+        <div className="audio-panel-sub">
+          {audio.checking && !audio.found && <span className="audio-spinner" aria-hidden="true" />}
+          {statusLine(audio)}
+        </div>
+        <div className="audio-grid" ref={listRef}>
+          {list.map((c) => {
+            const av = availability(c, audio.found, audio.original);
+            const tags = [];
+            if (c === audio.original) tags.push("Original");
+            if (av === "yes") tags.push("✓ In stream");
+            if (av === "no") tags.push("Not in stream");
+            return (
+              <button
+                key={c}
+                className={`audio-opt tv-focusable${c === audio.lang ? " audio-opt--on" : ""}${av === "no" ? " audio-opt--no" : ""}${av === "yes" ? " audio-opt--yes" : ""}`}
+                tabIndex={0}
+                aria-pressed={c === audio.lang}
+                onClick={() => { audio.pick(c); onClose(); }}
+              >
+                <span className="audio-opt-name">{languageName(c)}</span>
+                {tags.length > 0 && <span className="audio-opt-tag">{tags.join(" · ")}</span>}
+              </button>
+            );
+          })}
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -4,6 +4,8 @@ import { tmdbFetch } from "../utils/api";
 import { useRatings } from "../utils/useRatings";
 import { isRestricted } from "../utils/ageRating";
 import { focusAndShow } from "../utils/tvNav";
+import { isHiddenOnHome } from "../utils/watchState";
+import { storage, STORAGE_KEYS } from "../utils/storage";
 import {
   fetchBrowsePage,
   mergeResults,
@@ -23,6 +25,7 @@ export default function BrowsePage({
   apiKey,
   offline,
   onSelect,
+  homeHide = null,
   watched,
   onMarkWatched,
   onMarkUnwatched,
@@ -120,6 +123,14 @@ export default function BrowsePage({
     if (i >= 0) focusIdxRef.current = i;
   };
 
+  // Same as the Home rows this grid extends: what you've watched / are watching
+  // stays out (utils/watchState.isHiddenOnHome; new-season info from Home's check).
+  const shown = useMemo(() => {
+    if (!homeHide) return state.items;
+    const ctx = { ...homeHide, aired: storage.get(STORAGE_KEYS.SERIES_AIRED_CACHE) || {} };
+    return state.items.filter((i) => !isHiddenOnHome(i, ctx));
+  }, [state.items, homeHide]);
+
   const { ratingsMap, ageLimitSetting } = useRatings(state.items);
   const ratings = useMemo(() => {
     const out = {};
@@ -134,7 +145,7 @@ export default function BrowsePage({
       <div className="library-header">
         <div className="library-title">{title}</div>
         <div className="library-sub">
-          {sub}{state.items.length > 0 ? ` · ${state.items.length} shown` : ""}
+          {sub}{shown.length > 0 ? ` · ${shown.length} shown` : ""}
         </div>
       </div>
 
@@ -143,7 +154,7 @@ export default function BrowsePage({
       ) : (
         <>
           <div className="genre-grid" ref={gridRef} onFocus={onGridFocus}>
-            {state.items.map((item) => {
+            {shown.map((item) => {
               const type = item.media_type === "tv" ? "tv" : "movie";
               const rd = ratings[`${type}_${item.id}`] || {};
               return (

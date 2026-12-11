@@ -1,0 +1,14 @@
+# Rush Flix feedback relay — see README.md. Deploy: npx wrangler deploy
+name = "rush-flix-feedback"
+main = "worker.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+# 3 messages a minute per IP address (Workers rate-limiting binding).
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "1001"
+
+  [ratelimits.simple]
+  limit = 3
+  period = 60

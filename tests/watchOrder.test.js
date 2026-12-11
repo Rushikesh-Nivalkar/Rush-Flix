@@ -30,3 +30,84 @@ describe("watch order", () => {
     expect(pickGroup([mk("solo", "series", 1)])).toBe(null);
   });
 });
+
+// ── Loading (fake Wikidata + TMDB) ──────────────────────────────────────────
+import { vi, beforeEach, afterEach } from "vitest";
+
+const claim = (v) => [{ rank: "normal", mainsnak: { datavalue: { value: v } } }];
+// A series Q100 with n films (TMDB movie ids 1..n), released one year apart.
+function fakeWikidata(n, { fail = false } = {}) {
+  return vi.fn(async (url) => {
+    if (fail) throw new TypeError("offline");
+    const q = new URL(url).searchParams;
+    const body = (x) => ({ ok: true, json: async () => x });
+    if (q.get("action") === "query") {
+      const expr = q.get("srsearch");
+      const hits = expr.includes("P179=Q100") ? Array.from({ length: n }, (_, i) => ({ title: `Q${i + 1}` })) : [];
+      return body({ query: { search: hits } });
+    }
+    const entities = {};
+    for (const id of q.get("ids").split("|")) {
+      if (id === "Q999") entities[id] = { claims: { P179: claim({ id: "Q100" }) } };
+      else {
+        const k = Number(id.slice(1));
+        entities[id] = { claims: { P4947: claim(String(k)), P577: claim({ time: `+${2000 + k}-01-01T00:00:00Z` }) } };
+      }
+    }
+    return body({ entities });
+  });
+}
+const tmdbFake = () => vi.fn(async (path) => {
+  const m = /^\/movie\/(\d+)$/.exec(path);
+  if (m) return { id: Number(m[1]), title: `Film ${m[1]}`, vote_count: 100 };
+  if (path.startsWith("/collection/")) return { parts: [{ id: 2, title: "B", release_date: "2002-01-01" }, { id: 1, title: "A", release_date: "2001-01-01" }] };
+  throw new Error("unexpected " + path);
+});
+
+describe("watch order loading", () => {
+  let store, wo;
+  beforeEach(async () => {
+    store = {};
+    globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+    vi.resetModules();
+    wo = await import("../src/utils/watchOrder");
+  });
+  afterEach(() => { vi.unstubAllGlobals(); delete globalThis.localStorage; });
+
+  const details = (id, extra = {}) => ({ id, external_ids: { wikidata_id: "Q999" }, ...extra });
+
+  it("builds the list and remembers it for every title in it", async () => {
+    vi.stubGlobal("fetch", fakeWikidata(3));
+    const list = await wo.loadWatchOrder("movie", details(2), tmdbFake());
+    expect(list.map((c) => c.id)).toEqual([1, 2, 3]);
+    expect(wo.cachedWatchOrder("movie", 3).map((c) => c.id)).toEqual([1, 2, 3]); // next film: instant
+  });
+
+  it("a page and a poster warm-up share one load", async () => {
+    const f = fakeWikidata(3);
+    vi.stubGlobal("fetch", f);
+    const tmdb = tmdbFake();
+    wo.prefetchWatchOrder("movie", details(1), tmdb);
+    await wo.loadWatchOrder("movie", details(1), tmdb);
+    const self = f.mock.calls.filter(([u]) => u.includes("ids=Q999&")).length;
+    expect(self).toBe(1);
+  });
+
+  it("stops looking titles up once the row is full", async () => {
+    vi.stubGlobal("fetch", fakeWikidata(40));
+    const tmdb = tmdbFake();
+    const list = await wo.loadWatchOrder("movie", details(1), tmdb);
+    expect(list).toHaveLength(25);
+    expect(tmdb.mock.calls.length).toBeLessThanOrEqual(32);
+  });
+
+  it("movies show their collection first; Wikidata down → collection, not remembered", async () => {
+    vi.stubGlobal("fetch", fakeWikidata(3, { fail: true }));
+    const partial = vi.fn();
+    const list = await wo.loadWatchOrder("movie", details(1, { belongs_to_collection: { id: 5 } }), tmdbFake(), { onPartial: partial });
+    expect(list.map((c) => c.id)).toEqual([1, 2]);
+    await vi.waitFor(() => expect(partial).toHaveBeenCalled());
+    expect(partial.mock.calls[0][0].map((c) => c.id)).toEqual([1, 2]);
+    expect(wo.cachedWatchOrder("movie", 1)).toBeNull();
+  });
+});

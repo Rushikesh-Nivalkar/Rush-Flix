@@ -10,6 +10,7 @@ import { storage, secureStorage, STORAGE_KEYS, profileStorage } from "./utils/st
 import { tmdbFetch, setApiErrorHandlers } from "./utils/api";
 import { useTVNavigation } from "./utils/tvNav";
 import { browseKeyFor } from "./utils/genreBrowse";
+import { buildContinueWatching, watchedShowIndex } from "./utils/watchState";
 import {
   setActiveProfileId, getActiveProfile,
 } from "./utils/profiles";
@@ -458,7 +459,8 @@ export default function App() {
     };
     setHistory((prev) => {
       const filtered = prev.filter((h) => !(h.id === entry.id && h.media_type === entry.media_type));
-      const next = [entry, ...filtered].slice(0, 50);
+      // 200: older unfinished titles used to fall off Continue Watching at 50.
+      const next = [entry, ...filtered].slice(0, 200);
       pStore.set(STORAGE_KEYS.HISTORY, next);
       return next;
     });
@@ -513,32 +515,19 @@ export default function App() {
   }, [pStore]);
 
   // ── Computed ──────────────────────────────────────────────────────────────
-  const historyWithKeys = useMemo(() =>
-    history
-      .filter((h) => !(h.media_type === "tv" && (h.season == null || h.episode == null)))
-      .map((h) => ({
-        ...h,
-        _pk: h.media_type === "movie"
-          ? `movie_${h.id}`
-          : `tv_${h.id}_s${h.season}e${h.episode}`,
-      })),
-    [history],
+
+  // Continue Watching: one card per movie / show, last watched first (utils/watchState).
+  const inProgress = useMemo(
+    () => buildContinueWatching({ history, progress, timestamps, watched, seriesNext }),
+    [history, progress, timestamps, watched, seriesNext],
   );
 
-  const inProgress = useMemo(() => {
-    const base = historyWithKeys.filter((h) => {
-      if (watched[h._pk]) return false;
-      const pct = progress[h._pk];
-      return pct != null && pct > 5 && pct < 98;
-    });
-    const inProgressShowIds = new Set(
-      base.filter((h) => h.media_type === "tv").map((h) => String(h.id))
-    );
-    const nextEntries = Object.values(seriesNext).filter(
-      (e) => !inProgressShowIds.has(String(e.id))
-    );
-    return [...base, ...nextEntries];
-  }, [historyWithKeys, progress, watched, seriesNext]);
+  // Home rows hide what's watched / being watched (utils/watchState.isHiddenOnHome).
+  const homeHide = useMemo(() => ({
+    watched,
+    cwKeys: new Set(inProgress.map((e) => `${e.media_type === "tv" ? "tv" : "movie"}_${e.id}`)),
+    lastWatched: watchedShowIndex(watched),
+  }), [watched, inProgress]);
 
   const savedList = useMemo(() => {
     const orderedKeys = savedOrder
@@ -628,6 +617,7 @@ export default function App() {
                 onSelect={handleSelectResult}
                 progress={progress}
                 inProgress={inProgress}
+                homeHide={homeHide}
                 offline={offline}
                 onRetry={retryHome}
                 watched={watched}
@@ -647,6 +637,7 @@ export default function App() {
                 apiKey={apiKey}
                 offline={offline}
                 onSelect={handleSelectResult}
+                homeHide={homeHide}
                 watched={watched}
                 onMarkWatched={markWatched}
                 onMarkUnwatched={markUnwatched}

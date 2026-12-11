@@ -2,10 +2,11 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import {
   tmdbFetch, imgUrl, fetchAnilistData,
   cleanAnilistDescription, isAnimeContent,
-  getSourceUrl, getServerUrls,
+  getSourceUrl,
 } from "../utils/api";
-import AudioPicker, { useAudioLanguage } from "../components/AudioPicker";
-import { canProbeAudio } from "../utils/audioLang";
+import AudioButton, { useAudioLanguage } from "../components/AudioPicker";
+import { canProbeAudio, probeUrlFor } from "../utils/audioLang";
+import { maxWatchedEpisode, landingSeason } from "../utils/watchState";
 import {
   PlayIcon, BookmarkIcon, BookmarkFillIcon, BackIcon,
   StarIcon, FilmIcon, WatchedIcon, TrailerIcon,
@@ -35,7 +36,12 @@ export default function TVPage({
     ? { season: continueEntry.season, episode: continueEntry.episode }
     : item.season != null ? { season: item.season, episode: item.episode } : null;
   const [details, setDetails] = useState(null);
-  const [season, setSeason] = useState(item.season ?? resume?.season ?? 1);
+  // Nothing to resume but episodes watched before (e.g. a finished series that got a
+  // new season): wait for the season list, then open the season after the last
+  // watched episode — its first unwatched episode gets the cursor (continueEpNum).
+  const [season, setSeason] = useState(
+    () => item.season ?? resume?.season ?? (maxWatchedEpisode(watched, item.id) ? null : 1),
+  );
   const [seasonDetails, setSeasonDetails] = useState(null);
   const [playing, setPlaying] = useState(null);
   const [resumeAsk, setResumeAsk] = useState(null);
@@ -60,12 +66,17 @@ export default function TVPage({
         const vids = data.videos?.results || [];
         const t = vids.find((v) => v.type === "Trailer" && v.site === "YouTube") || vids.find((v) => v.site === "YouTube");
         if (t) setTrailerKey(t.key);
-      }).catch(() => {});
+      }).catch(() => { if (mounted) setSeason((s) => s ?? 1); });
     return () => { mounted = false; };
   }, [item.id, apiKey]);
 
   useEffect(() => {
-    if (!apiKey) return;
+    if (season != null || !details) return;
+    setSeason(landingSeason(details.seasons, watched, item.id));
+  }, [details, season]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!apiKey || season == null) return;
     let mounted = true;
     setSeasonDetails(null);
     tmdbFetch(`/tv/${item.id}/season/${season}`, apiKey)
@@ -228,13 +239,13 @@ export default function TVPage({
   const overview = anilistData ? cleanAnilistDescription(anilistData.description) || details?.overview : details?.overview;
   const restricted = isRestricted(ageRating?.minAge, getAgeLimitSetting(storage));
 
-  // Audio picker: the stream's real languages, checked hidden in the background on
-  // the episode Watch would start (Android). One choice for the whole series.
+  // Audio button: one choice for the whole series, there at once; the stream's real
+  // languages are checked hidden in the background on the episode Watch would start.
   const probeEp = resume || { season: 1, episode: 1 };
   const audio = useAudioLanguage(
     `tv_${item.id}`,
     details?.original_language || item.original_language,
-    !restricted && canProbeAudio() ? getServerUrls("tv", item.id, probeEp.season, probeEp.episode)[0]?.url : null,
+    !restricted && canProbeAudio() ? probeUrlFor("tv", item.id, probeEp.season, probeEp.episode) : null,
   );
 
   if (playing) {
@@ -261,6 +272,8 @@ export default function TVPage({
         prefilledUrl={getSourceUrl("tv", item.id, playing.season, playing.episode)}
         skipGate={true}
         audioLang={audio.lang}
+        audioKey={audio.key}
+        audioOriginal={audio.original}
       />
     );
   }
@@ -305,13 +318,13 @@ export default function TVPage({
                   <TrailerIcon /> Trailer
                 </button>
               )}
+              {!restricted && <AudioButton audio={audio} />}
             </div>
-            {!restricted && <AudioPicker codes={audio.codes} value={audio.lang} onChange={audio.pick} />}
           </div>
         </div>
       </div>
 
-      <div style={{ padding: "0 48px 48px" }}>
+      <div className="detail-episodes">
         {seasons.length > 1 && (
           <div className="season-tabs">
             {seasons.map((s) => (
@@ -379,6 +392,7 @@ export default function TVPage({
       {/* Rest of the franchise, release order (only when this series is part of one) */}
       {onSelect && (
         <WatchOrderRow
+          id={item.id}
           type="tv"
           details={details}
           apiKey={apiKey}

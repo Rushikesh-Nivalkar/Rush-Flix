@@ -76,6 +76,9 @@ export const STORAGE_KEYS = {
   WATCH_TIMESTAMPS: "timestamps",
   PLAYER_SOURCE_OVERRIDES: "playerSourceOverrides",
   SERIES_NEXT: "seriesNext",
+  // Global (TMDB data, not personal): last aired episode of series you've watched —
+  // Home shows a finished series again once a newer one airs. "Cache": not backed up.
+  SERIES_AIRED_CACHE: "seriesAiredCache",
   LIVE_TV_COUNTRY: "liveTvCountry",
   LIVE_TV_HIDE_NSFW: "liveTvHideNsfw",
 };
