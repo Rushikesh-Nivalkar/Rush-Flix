@@ -1,22 +1,28 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
-  languageList, availability, missingNotice, parseFound, originalCode, languageName, COMMON_LANGS,
+  languageList, defaultLanguage, audioLabel, availability, missingNotice, parseFound, originalCode, languageName,
 } from "../src/utils/audioLang";
 
 describe("audio language list", () => {
-  it("puts the title's own language first, then the usual ones, no repeats", () => {
-    const l = languageList("ko");
-    expect(l[0]).toBe("ko");
-    expect(l.slice(1, 4)).toEqual(["en", "hi", "mr"]);
-    expect(new Set(l).size).toBe(l.length);
-    expect(languageList("hi")[0]).toBe("hi");
-    expect(languageList("hi").filter((c) => c === "hi")).toHaveLength(1);
+  it("lists only the languages the stream has, the title's own first", () => {
+    expect(languageList("ko", ["en", "ko", "hi"])).toEqual(["ko", "en", "hi"]);
+    expect(languageList("en", ["pl", "en"])).toEqual(["en", "pl"]);
+    expect(languageList("ja", ["hi", "en"])).toEqual(["en", "hi"]); // original not there: not listed
   });
 
-  it("adds languages the stream has that aren't in the usual list, at the end", () => {
-    const l = languageList("en", ["en", "pl"]);
-    expect(l[l.length - 1]).toBe("pl");
-    expect(l).toHaveLength(COMMON_LANGS.length + 1);
+  it("not known yet: the title's own language; one unlabelled track: nothing to pick", () => {
+    expect(languageList("ko")).toEqual(["ko"]);
+    expect(languageList("ko", null)).toEqual(["ko"]);
+    expect(languageList("ja", [])).toEqual([]); // e.g. Attack on Titan: one track, really the English dub
+  });
+
+  it("plays the own language by default, or the stream's first if it lacks it", () => {
+    expect(defaultLanguage("ko", ["en", "ko"])).toBe("ko");
+    expect(defaultLanguage("ja", ["en", "hi"])).toBe("en");
+    expect(defaultLanguage("ja", null)).toBe("ja");
+    expect(defaultLanguage("ja", [])).toBe(""); // "Default" — never claim Japanese
+    expect(audioLabel("")).toBe("Default");
+    expect(audioLabel("en")).toBe("English");
   });
 
   it("maps TMDB's odd codes", () => {
@@ -42,16 +48,16 @@ describe("what the stream has", () => {
     expect(availability("ta", ["en", "hi"], "en")).toBe("no");
   });
 
-  it("one track only → the original can't be confirmed, the rest aren't there", () => {
+  it("one unlabelled track → no language can be confirmed or ruled out", () => {
     expect(availability("ja", [], "ja")).toBe("unknown");
-    expect(availability("en", [], "ja")).toBe("no");
+    expect(availability("en", [], "ja")).toBe("unknown"); // unlabelled: could be English (it often is)
   });
 
   it("note over the player only when the pick is surely missing", () => {
     expect(missingNotice("hi", ["en", "hi"], "en")).toBe("");
     expect(missingNotice("hi", ["en"], "en")).toMatch(/^Hindi isn't available/);
     expect(missingNotice("en", [], "en")).toBe(""); // one track, picked the original
-    expect(missingNotice("hi", [], "en")).toMatch(/^Hindi/);
+    expect(missingNotice("hi", [], "en")).toBe(""); // one unlabelled track: can't tell
     expect(missingNotice("hi", null, "en")).toBe(""); // not known
   });
 

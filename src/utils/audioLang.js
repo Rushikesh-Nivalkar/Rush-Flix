@@ -45,29 +45,45 @@ export function languageName(code) {
   return FALLBACK_NAMES[code] || String(code || "").toUpperCase();
 }
 
-// The list in the Audio dialog: the title's own language first, then the usual ones,
-// then anything else the stream has. The order never changes while the check runs —
-// what's available is shown with marks, buttons don't jump around.
+// found: null = not known (yet); [] = ONE audio track whose language the server
+// doesn't state (often the English dub on anime — never assume it's the original:
+// Attack on Titan showed "Japanese" but played English); ["en","hi"] = labelled tracks.
+
+// The list in the Audio dialog: ONLY the languages the stream really has (user,
+// 2026-12-11: "I only want to see what languages are available"), the title's own
+// language first, then the usual order. Not known yet: just the title's own language;
+// one unlabelled track: nothing to pick ([]).
 export function languageList(original, found = null) {
-  const out = [];
-  for (const c of [originalCode(original), ...COMMON_LANGS, ...(found || [])]) {
-    if (isCode(c) && !out.includes(c)) out.push(c);
-  }
-  return out;
+  const orig = originalCode(original);
+  if (!found) return [orig];
+  const rank = (c) => (c === orig ? -1 : COMMON_LANGS.includes(c) ? COMMON_LANGS.indexOf(c) : COMMON_LANGS.length);
+  return [...new Set(found.filter(isCode))].sort((a, b) => rank(a) - rank(b));
 }
 
-// Is this language in the stream? "yes" | "no" | "unknown".
-// found: null = not checked (yet); [] = the stream has one audio track only (taken
-// as the original — it can't be confirmed); ["en","hi"] = its languages.
-export function availability(code, found, original) {
-  if (!found) return "unknown";
-  if (!found.length) return code === originalCode(original) ? "unknown" : "no";
+// Language Watch plays when nothing was picked: the title's own language — unless the
+// stream is known not to have it, then the stream's first language (its usual
+// default); "" = the stream's one unlabelled track ("Default"). So the button never
+// names a language that won't play.
+export function defaultLanguage(original, found = null) {
+  const orig = originalCode(original);
+  if (!found) return orig;
+  if (!found.length) return "";
+  return found.includes(orig) ? orig : found[0];
+}
+
+// What the button says: the language, or "Default" for the one unlabelled track.
+export const audioLabel = (code) => (isCode(code) ? languageName(code) : "Default");
+
+// Is this language in the stream? "yes" | "no" | "unknown" (one unlabelled track:
+// unknown for every language — it could be any of them).
+export function availability(code, found) {
+  if (!found || !found.length) return "unknown";
   return found.includes(code) ? "yes" : "no";
 }
 
 // Shown over the player when the stream it loaded hasn't got the picked language.
-export function missingNotice(picked, found, original) {
-  if (!isCode(picked) || availability(picked, found, original) !== "no") return "";
+export function missingNotice(picked, found) {
+  if (!isCode(picked) || availability(picked, found) !== "no") return "";
   return `${languageName(picked)} isn't available for this title, playing its default audio`;
 }
 

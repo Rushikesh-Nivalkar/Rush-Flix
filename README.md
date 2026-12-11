@@ -66,7 +66,7 @@ Rush Flix tells you when there's a new version (a banner on Home, or **Settings 
 
 **With a TV remote:** OK = play/pause · Left/Right = 10 s back/forward · Rewind/Fast-forward = 30 s · Up/Down = the player's buttons (subtitles, quality) · Back = leave the player. Press Left at the start of a row to open the menu.
 
-**On a phone:** hold it upright for the phone layout, sideways for the full TV layout (turn on Auto-rotate). While a movie plays, **double-tap** the right side to jump 10 s forward, the left side to go 10 s back.
+**On a phone:** hold it upright for the phone layout, sideways for the full TV layout (turn on Auto-rotate). While a movie plays, **double-tap** the right side to jump 10 s forward, the left side to go 10 s back. Press **Home** while it plays and it shrinks into a small floating window; it pauses when you lock the phone or close the window.
 
 **If a puzzle appears before a video** ("Drag the slider to fit the puzzle"): on a TV, press an arrow for the red pointer, move it onto the slider, press OK to grab, hold Right to drag, OK to let go. Or switch server (Back while it loads). Then send a Bug Report from Settings → Feedback.
 

@@ -148,6 +148,10 @@ npm run deploy:webos          # optional: ares-install + launch on the paired TV
 
 - **Resume / start over** (Android only: LG's plain iframe can't seek). Movies: part-watched shows Resume + Start from beginning. Episodes: OK on a part-watched one opens `ResumeDialog` (`[data-nav-trap]` keeps tvNav inside it; Back closes it via `window.__dialogClose` or its key listener). Finished titles always start at 0. `fromStart` passes position 0 to `TVPlayer`. Cineby keeps its own movie position (`vs_mov_{id}` in localStorage) and resumes from it, so `PLAYER_SCRIPT` wipes those keys at document start; the app's saved time (`seek_abs`) is the only resume source. Episodes opened by direct URL don't self-resume.
 
+### Picture-in-picture for movies (`MainActivity.java`)
+
+Phones and tablets only (`pipAllowed()`: API 26+, not `DataFiles.isTv`, PiP feature). `MainActivity` is `supportsPictureInPicture`; while the overlay player is open `updatePip()` sets 16:9 params with auto-enter (Android 12+), older versions enter from `onUserLeaveHint()`. In PiP the server chip, skip bubble and pointer hide. No background play for movies: `onStop()` (window closed, phone locked, app left) sends the overlay `pause`. The YouTube player keeps its own PiP + background play.
+
 ### YouTube (shared `rush-youtube-core`)
 
 The YouTube engine (SmartTube's, MIT), the native player and the JS bridge are shared with **Rush-Tube** and live in the `rush-youtube-core` project next to this one. This repo holds a **synced copy**; never edit these files here:

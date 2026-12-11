@@ -1229,6 +1229,7 @@ public class MainActivity extends BridgeActivity {
         overlayWebView.loadUrl(url);
         overlayWebView.requestFocus();
         overlayVisible = true;
+        updatePip(); // phones: Home / swipe now shrinks the player into a floating window
         scheduleServerWatch();
         showServerChip(serverHintText(), 5000);
     }
@@ -1246,6 +1247,7 @@ public class MainActivity extends BridgeActivity {
         overlayWebView.loadUrl("about:blank");
         overlayWebView.setVisibility(View.GONE);
         overlayVisible = false;
+        updatePip();
         videoAttached = false;
         controlsMode = false;
         playerHost = null;
@@ -1287,6 +1289,62 @@ public class MainActivity extends BridgeActivity {
         setupOverlayWebView(webView);
         // The phone-QR token server is NOT started here: only while the setup screen's
         // QR tab is open (RushFlixBridge.startRelay / stopRelay).
+    }
+
+    // ── Picture-in-picture for movies / episodes (phones and tablets only) ────
+    // Home / switching apps while the player is open shrinks it into a floating window
+    // (like the YouTube player). No background play for movies: when the window is
+    // closed, the phone locks or the app goes away without the window, the video
+    // pauses (onStop). TVs never get PiP.
+    private Boolean pipAllowed = null;
+
+    private boolean pipAllowed() {
+        if (pipAllowed == null) {
+            pipAllowed = android.os.Build.VERSION.SDK_INT >= 26 && !DataFiles.isTv(this)
+                && getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+        }
+        return pipAllowed;
+    }
+
+    private android.app.PictureInPictureParams pipParams(boolean autoEnter) {
+        android.app.PictureInPictureParams.Builder b = new android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(new android.util.Rational(16, 9));
+        if (android.os.Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(autoEnter).setSeamlessResizeEnabled(true);
+        return b.build();
+    }
+
+    // Android 12+: swiping home enters PiP by itself while the player is open.
+    private void updatePip() {
+        if (!pipAllowed()) return;
+        try { setPictureInPictureParams(pipParams(overlayVisible)); } catch (Exception e) { Log.w(TAG, "pip params", e); }
+    }
+
+    @Override
+    protected void onUserLeaveHint() {
+        super.onUserLeaveHint();
+        // Older Android (no auto-enter): Home / Recents while the player is open.
+        if (pipAllowed() && overlayVisible && android.os.Build.VERSION.SDK_INT < 31 && !isInPictureInPictureMode()) {
+            try { enterPictureInPictureMode(pipParams(false)); } catch (Exception e) { Log.w(TAG, "enter pip", e); }
+        }
+    }
+
+    @Override
+    public void onPictureInPictureModeChanged(boolean inPip, android.content.res.Configuration cfg) {
+        super.onPictureInPictureModeChanged(inPip, cfg);
+        // The small window shows only the video: no server label, skip bubble or pointer.
+        if (inPip) {
+            if (serverChip != null) serverChip.setVisibility(View.GONE);
+            if (seekBubble != null) seekBubble.setVisibility(View.GONE);
+            closeServerPanel();
+            exitPointerMode();
+        }
+    }
+
+    @Override
+    public void onStop() {
+        super.onStop();
+        // Window closed, phone locked or app left without PiP: movies don't play on.
+        if (overlayVisible && pipAllowed()) sendPlayerCommand("pause", 0);
     }
 
     // ── Phone QR token setup (TokenRelayServer) ──────────────────────────────

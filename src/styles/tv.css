@@ -1837,6 +1837,7 @@ input:focus,
   display: flex; align-items: center; gap: 0.6rem; min-height: 1.4em; margin-bottom: 1.1rem;
   color: var(--text3); font-size: 0.9rem;
 }
+.audio-panel-note { margin: -0.4rem 0 1rem; color: var(--text3); font-size: 0.8rem; line-height: 1.45; }
 .audio-spinner {
   flex-shrink: 0; width: 0.9rem; height: 0.9rem; border-radius: 50%;
   border: 2px solid rgba(255,255,255,0.2); border-top-color: var(--red);
