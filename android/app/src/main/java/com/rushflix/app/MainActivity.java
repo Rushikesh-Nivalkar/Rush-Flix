@@ -1396,8 +1396,14 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        // Hold OK, timed from press to release: works on remotes that send no key repeats.
         int kc = event.getKeyCode();
+        // Volume and mute always go to the system (TV volume over HDMI-CEC): the player
+        // overlay below consumes every key it doesn't use, which used to swallow them.
+        if (kc == KeyEvent.KEYCODE_VOLUME_UP || kc == KeyEvent.KEYCODE_VOLUME_DOWN
+                || kc == KeyEvent.KEYCODE_VOLUME_MUTE || kc == KeyEvent.KEYCODE_MUTE) {
+            return super.dispatchKeyEvent(event);
+        }
+        // Hold OK, timed from press to release: works on remotes that send no key repeats.
         boolean isOk = kc == KeyEvent.KEYCODE_DPAD_CENTER || kc == KeyEvent.KEYCODE_ENTER
             || kc == KeyEvent.KEYCODE_NUMPAD_ENTER;
         if (isOk && event.getAction() == KeyEvent.ACTION_UP && overlayVisible && !pointerMode
