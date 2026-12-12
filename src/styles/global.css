@@ -1102,32 +1102,6 @@ kbd {
     font-size: 11px;
 }
 
-/* ── Webview player ─────────────────────────────────────────────────────── */
-
-/* ── Player download overlay button ────────────────────────────────────── */
-
-/* ── Download modal ─────────────────────────────────────────────────────── */
-
-.icon-btn {
-    background: none;
-    border: none;
-    color: var(--text3);
-    cursor: pointer;
-    padding: 4px;
-    border-radius: 6px;
-    display: flex;
-    transition: color 0.15s;
-}
-
-.icon-btn:hover {
-    color: var(--text);
-}
-
-.icon-btn svg {
-    width: 18px;
-    height: 18px;
-}
-
 /* ── Settings page ──────────────────────────────────────────────────────── */
 
 .settings-section-title {

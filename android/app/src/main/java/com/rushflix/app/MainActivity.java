@@ -832,6 +832,12 @@ public class MainActivity extends BridgeActivity {
             lp.rightMargin = dp(20);
             decor.addView(serverChip, lp);
         }
+        // Upright screen: the embed player's own title runs across the top (and wraps on
+        // phones), so the label sits lower, in the empty band above the video.
+        // Sideways / TV: top-right corner as before.
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) serverChip.getLayoutParams();
+        int top = decor.getHeight() > decor.getWidth() ? Math.round(decor.getHeight() * 0.15f) : dp(20);
+        if (lp.topMargin != top) { lp.topMargin = top; serverChip.setLayoutParams(lp); }
         serverChip.setText(text);
         serverChip.setVisibility(View.VISIBLE);
         serverChip.bringToFront();
