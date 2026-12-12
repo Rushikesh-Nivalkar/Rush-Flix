@@ -180,18 +180,11 @@ export const SERVERS = [
   { id: "vidnest", name: "VidNest", base: "https://vidnest.fun" },
 ];
 
-// Session memory: the last server that actually played goes first next time,
-// so a dead Cineby doesn't cost a wait on every title. Resets when the app restarts.
-let _lastGoodServer = null;
-export const rememberGoodServer = (id) => {
-  if (SERVERS.some((s) => s.id === id)) _lastGoodServer = id;
-};
-
-export function getServerUrls(type, id, season, ep, preferred = _lastGoodServer) {
+// Always in this order, most reliable first (user, 3.4.1): the server that played
+// last no longer moves to the top for the next title.
+export function getServerUrls(type, id, season, ep) {
   const path = type === "movie" ? `/movie/${id}` : `/tv/${id}/${season}/${ep}`;
-  const list = SERVERS.map((s) => ({ id: s.id, name: s.name, url: `${s.base || getBase()}${path}` }));
-  const i = list.findIndex((s) => s.id === preferred);
-  return i > 0 ? [list[i], ...list.slice(0, i), ...list.slice(i + 1)] : list;
+  return SERVERS.map((s) => ({ id: s.id, name: s.name, url: `${s.base || getBase()}${path}` }));
 }
 
 // Which server a player URL belongs to (null for custom / unknown URLs).

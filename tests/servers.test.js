@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach } from "vitest";
-import { SERVERS, getServerUrls, serverForUrl, rememberGoodServer, getSourceUrl } from "../src/utils/api";
+import { SERVERS, getServerUrls, serverForUrl, getSourceUrl } from "../src/utils/api";
 
 describe("backup servers", () => {
-  beforeEach(() => { localStorage.clear(); rememberGoodServer("cineby"); });
+  beforeEach(() => { localStorage.clear(); });
 
   it("lists Cineby first, then the backups, with the same TMDB path", () => {
     const s = getServerUrls("tv", 1399, 2, 5);
@@ -14,11 +14,9 @@ describe("backup servers", () => {
     expect(new URL(getServerUrls("movie", 550)[1].url).pathname).toBe("/movie/550");
   });
 
-  it("puts the server that last played first (this session)", () => {
-    rememberGoodServer("vixsrc");
-    expect(getServerUrls("movie", 550).map((x) => x.id)).toEqual(["vixsrc", "cineby", "vidrock", "vidnest"]);
-    rememberGoodServer("not-a-server");
-    expect(getServerUrls("movie", 550)[0].id).toBe("vixsrc");
+  it("always lists the servers in the same order, Cineby first", () => {
+    expect(getServerUrls("movie", 550).map((x) => x.id)).toEqual(["cineby", "vidrock", "vixsrc", "vidnest"]);
+    expect(getServerUrls("tv", 1, 1, 1).map((x) => x.id)).toEqual(["cineby", "vidrock", "vixsrc", "vidnest"]);
   });
 
   it("recognises built-in player URLs (only those get backup servers)", () => {

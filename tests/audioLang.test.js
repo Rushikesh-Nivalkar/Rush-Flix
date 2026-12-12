@@ -115,22 +115,6 @@ describe("hidden check", () => {
     expect(mod.cachedAudio("movie_2")).toBeNull();
   });
 
-  it("the page reuses a poster's early check of the same title", async () => {
-    mod.prefetchAudio({ id: 3, media_type: "tv" });
-    const p = mod.probeAudio("tv_3", "https://x/3");
-    expect(calls).toHaveLength(1);
-    answer(0, "none");
-    expect(await p).toEqual([]);
-  });
-
-  it("a poster never takes over a page's check", async () => {
-    const p = mod.probeAudio("movie_4", "https://x/4");
-    mod.prefetchAudio({ id: 5 });
-    expect(calls).toHaveLength(1);
-    answer(0, "fr");
-    expect(await p).toEqual(["fr"]);
-  });
-
   it("leaving a page only stops its own check", async () => {
     const p = mod.probeAudio("movie_6", "https://x/6");
     mod.cancelAudioProbe("movie_7");

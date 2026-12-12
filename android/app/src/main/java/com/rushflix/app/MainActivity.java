@@ -110,6 +110,9 @@ public class MainActivity extends BridgeActivity {
     private String[] serverNames = new String[0];
     private String[] serverIds = new String[0];
     private int serverIndex = 0;
+    // The viewer picked this server from the menu: it's never skipped automatically
+    // (no 25 s move, no "not found" move). Resets for the next title.
+    private volatile boolean manualServer = false;
     private double startSeekTo = 0;                 // resume point the player was opened with
     private volatile double lastPlayTime = 0;       // latest reported position (any server)
     private volatile boolean notFoundSeen = false;  // this page already reported "not found"
@@ -584,8 +587,11 @@ public class MainActivity extends BridgeActivity {
         public void notFound(String text) {
             if (everPlayed || notFoundSeen) return;
             notFoundSeen = true;
-            Log.w(TAG, "Server says not found: " + text);
-            runOnUiThread(() -> nextServerAuto());
+            Log.w(TAG, "Server says not found: " + text + (manualServer ? " (picked, staying)" : ""));
+            runOnUiThread(() -> {
+                if (manualServer) showServerChip(serverName(serverIndex) + " doesn't have this · pick another server", 8000);
+                else nextServerAuto();
+            });
         }
 
         @JavascriptInterface
@@ -758,7 +764,7 @@ public class MainActivity extends BridgeActivity {
     // Nothing played in time → next server. Not while the viewer is busy with a
     // puzzle check, the pointer or the server menu (check again later).
     private void serverWatchdog() {
-        if (!overlayVisible || everPlayed) return;
+        if (!overlayVisible || everPlayed || manualServer) return;
         if (puzzleUp || pointerMode || serverPanelOpen) { scheduleServerWatch(); return; }
         Log.w(TAG, "No playback on " + serverName(serverIndex) + " after " + SERVER_WAIT_MS + " ms");
         nextServerAuto();
@@ -781,6 +787,7 @@ public class MainActivity extends BridgeActivity {
         serverIndex = i;
         String url = serverUrls[i];
         Log.d(TAG, (auto ? "Auto-switch" : "Switch") + " to server " + (i + 1) + ": " + url + " seek=" + seek);
+        manualServer = !auto;
         exitPointerMode();
         closeServerPanel();
         puzzleUp = false;
@@ -1215,6 +1222,7 @@ public class MainActivity extends BridgeActivity {
         pendingSeekTo = seekTo;
         startSeekTo = seekTo;
         lastPlayTime = 0;
+        manualServer = false;
         notFoundSeen = false;
         serverOkSent = false;
         videoAttached = false;

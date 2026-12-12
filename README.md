@@ -77,7 +77,7 @@ Rush Flix tells you when there's a new version (a banner on Home, or **Settings 
 - **Watch in Order:** every movie and series page shows the rest of its franchise in release order.
 - **Audio language:** pick the audio for each movie or series (next to Watch and Trailer). It's remembered per title and plays straight away in that language when the stream has it.
 - **Platforms:** Netflix, Prime Video, Disney+, Apple TV+, HBO Max and more by logo, each with its Top 10 and genres.
-- **Backup servers:** if a title won't start, Rush Flix tries the next server by itself. Change server any time (TV: Back while loading or hold Down; phone: tap the server label).
+- **Backup servers:** if a title won't start, Rush Flix tries the next server by itself, always in the same order (Cineby first). Change server any time (TV: Back while loading or hold Down; phone: tap the server label). A server you pick stays on: it isn't skipped.
 - **Pick up where you left off**, to the second, with a Watchlist and History per profile; autoplay of the next episode, with *Are you still watching?* after three.
 - **YouTube, ad-free:** Home, Search, Shorts, Music, Gaming, News, Sports, Live and Kids. Optionally sign in for your Subscriptions and Library. Up to 1080p, original audio, sponsors skipped. On a phone: double-tap to skip, a floating window and background play.
 - **Live TV** from free [iptv-org](https://github.com/iptv-org/iptv) channels, by country, genre and language.

@@ -131,9 +131,9 @@ export function setAudioChoice(key, code) {
 }
 
 // One hidden check at a time (the native side drops a running one when a new one
-// starts). A page's own check is never replaced by an early one from a poster.
+// starts). Only movie / series pages start one (no poster checks since 3.4.1).
 let seq = 0;
-let inflight = null; // { key, id, early, promise, settle }
+let inflight = null; // { key, id, promise, settle }
 
 function dropInflight() {
   const f = inflight;
@@ -142,20 +142,16 @@ function dropInflight() {
 }
 
 // Resolves to the stream's languages ([] = one track), or null if it couldn't be checked.
-export function probeAudio(key, url, { early = false } = {}) {
+export function probeAudio(key, url) {
   const hit = cachedAudio(key);
   if (hit) return Promise.resolve(hit);
   if (!canProbeAudio() || !url) return Promise.resolve(null);
-  if (inflight?.key === key) {
-    if (!early) inflight.early = false; // the page now owns it
-    return inflight.promise;
-  }
-  if (early && inflight && !inflight.early) return Promise.resolve(null);
+  if (inflight?.key === key) return inflight.promise;
   dropInflight();
 
   const id = `a${Date.now()}_${++seq}`;
   const done = window.__rfAudioDone = window.__rfAudioDone || {};
-  const entry = { key, id, early };
+  const entry = { key, id };
   entry.promise = new Promise((resolve) => {
     let timer = null;
     entry.settle = (r) => { clearTimeout(timer); delete done[id]; resolve(r); };
@@ -178,7 +174,7 @@ export function probeAudio(key, url, { early = false } = {}) {
 }
 
 // Stops the hidden check — only if it's this title's (a page leaving must not
-// stop the check another page / poster started).
+// stop the check another page started).
 export function cancelAudioProbe(key) {
   if (!inflight || (key && inflight.key !== key)) return;
   dropInflight();
@@ -192,14 +188,4 @@ export const audioKey = (item) => `${item?.media_type === "tv" ? "tv" : "movie"}
 export function probeUrlFor(type, id, season = 1, episode = 1) {
   if (!id) return null;
   return (type === "tv" ? getServerUrls("tv", id, season, episode) : getServerUrls("movie", id))[0]?.url || null;
-}
-
-// A poster the remote rests on gets its check early, so its page opens with the
-// marks already there. Never replaces a page's own check.
-export function prefetchAudio(item) {
-  if (!canProbeAudio() || !item?.id) return;
-  const key = audioKey(item);
-  if (cachedAudio(key) || inflight?.key === key) return;
-  const tv = item.media_type === "tv";
-  probeAudio(key, probeUrlFor(tv ? "tv" : "movie", item.id, item.season ?? 1, item.episode ?? 1), { early: true });
 }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import {
   getSourceUrl, checkSourceRedirect, saveSourceRedirect,
-  getServerUrls, serverForUrl, rememberGoodServer,
+  getServerUrls, serverForUrl,
 } from "../utils/api";
 import { keepAwake } from "../utils/platform";
 import { parseFound, storeFound, missingNotice } from "../utils/audioLang";
@@ -198,8 +198,6 @@ export default function TVPlayer({
 
   // Backup servers: the built-in player (Cineby URL for this title) gets the full
   // server list; custom URLs (Sources, direct links) stay single.
-  // Frozen per title/episode: remembering a good server must not reorder the list
-  // under a server that's already playing.
   const servers = useMemo(
     () => (tmdbId && serverForUrl(url) === "cineby" ? getServerUrls(mediaType, tmdbId, season, episode) : null),
     [url, tmdbId, mediaType, season, episode],
@@ -266,10 +264,6 @@ export default function TVPlayer({
       }
       if (d.type === "rushflix_episode") {
         onEpisodeChange?.(d.season, d.episode);
-      }
-      // A server actually played → start with it for the rest of this session.
-      if (d.type === "rushflix_server_ok" && typeof d.id === "string") {
-        rememberGoodServer(d.id);
       }
     };
     window.addEventListener("message", handler);
@@ -530,7 +524,6 @@ export default function TVPlayer({
                       onClick={() => {
                         setServerIdx(i);
                         setShowServers(false);
-                        rememberGoodServer(s.id);
                       }}
                     >
                       {i === serverIdx ? "▶ " : ""}{s.name}
