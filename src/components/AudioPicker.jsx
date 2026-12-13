@@ -12,13 +12,17 @@ import { AudioIcon } from "./Icons";
 // The language is there at once (the pick, else the title's own language); once the
 // hidden check knows what the stream has (found: null = not known yet), only those
 // languages are offered and a pick the stream lacks falls back to its default.
+// The hidden check (a muted player loading the stream) runs ONLY while the Audio
+// list is open — never in the background when a page opens (3.4.4): on TVs it made
+// movie / series pages crawl (user: the page must be all there in one go).
 export function useAudioLanguage(key, original, probeUrl) {
   const [found, setFound] = useState(() => cachedAudio(key));
   const [checking, setChecking] = useState(false);
   const [choice, setChoice] = useState(() => getAudioChoice(key));
+  const [wanted, setWanted] = useState(false);
 
   useEffect(() => {
-    if (!probeUrl || !canProbeAudio() || cachedAudio(key)) return;
+    if (!wanted || !probeUrl || !canProbeAudio() || cachedAudio(key)) return;
     let live = true;
     setChecking(true);
     probeAudio(key, probeUrl).then((codes) => {
@@ -27,7 +31,7 @@ export function useAudioLanguage(key, original, probeUrl) {
       if (codes) setFound(codes);
     });
     return () => { live = false; setChecking(false); cancelAudioProbe(key); };
-  }, [key, probeUrl]);
+  }, [key, probeUrl, wanted]);
 
   // The real player also reports the stream's languages (audioLang.storeFound).
   useEffect(() => {
@@ -45,13 +49,20 @@ export function useAudioLanguage(key, original, probeUrl) {
   const choiceOk = !!choice && (found == null || found.includes(choice));
   const lang = choiceOk ? choice : defaultLanguage(original, found);
   const pick = useCallback((c) => { setChoice(c); setAudioChoice(key, c); }, [key]);
-  return { key, found, checking, lang, original: orig, pick };
+  // Opening the list: "Checking…" shows from its first frame (no "couldn't check" flash).
+  const setCheck = useCallback((on) => {
+    setWanted(on);
+    if (on && probeUrl && canProbeAudio() && !cachedAudio(key)) setChecking(true);
+  }, [key, probeUrl]);
+  return { key, found, checking, lang, original: orig, pick, setCheck };
 }
 
-// "Audio · Hindi" next to Watch / Trailer. Opens the language list at once.
+// "Audio · Hindi" next to Watch / Trailer. Opens the language list at once and
+// checks the stream while it's open (closing it stops an unfinished check).
 export default function AudioButton({ audio }) {
   const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
+  const { setCheck } = audio;
+  const close = useCallback(() => { setOpen(false); setCheck(false); }, [setCheck]);
   if (!canPickAudio()) return null;
   return (
     <>
@@ -59,7 +70,7 @@ export default function AudioButton({ audio }) {
         className="tv-btn tv-btn-ghost tv-focusable audio-btn"
         tabIndex={0}
         aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
+        onClick={() => { setCheck(true); setOpen(true); }}
       >
         <AudioIcon /> Audio · {audioLabel(audio.lang)}
       </button>

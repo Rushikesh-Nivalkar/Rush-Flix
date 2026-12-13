@@ -178,6 +178,14 @@ function closestCx(items, targetCx) {
 let lastPageFocus = null;
 const rememberPageFocus = (el) => { lastPageFocus = el; };
 
+// The last element that had focus, so a dropped focus (document.body) resumes there.
+let lastFocused = null;
+if (typeof document !== "undefined") {
+  document.addEventListener("focusin", (e) => {
+    if (e.target && e.target !== document.body) lastFocused = e.target;
+  });
+}
+
 function nearestPageEl(pageEls, fromEl) {
   const mainEl = document.querySelector(".tv-main");
   const band = mainEl ? mainEl.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
@@ -289,10 +297,23 @@ export function useTVNavigation({ onBack } = {}) {
     const active = document.activeElement;
 
     if (!active || active === document.body) {
-      // Nothing focused: start on the page, not in the side menu.
+      // Nothing focused (focus was dropped, e.g. as the app comes back from the
+      // player): carry on from the last thing focused if it's still there, else the
+      // first page item on screen — never jump to the top of the page (Back).
       const nav = document.querySelector(".tv-navbar");
       const els = getFocusableElements();
-      (els.find((el) => !nav?.contains(el)) || els[0])?.focus();
+      const pageEls = els.filter((el) => !nav?.contains(el));
+      if (lastFocused?.isConnected && els.includes(lastFocused)) { focusAndShow(lastFocused); return; }
+      const mainEl = document.querySelector(".tv-main");
+      const band = mainEl ? mainEl.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      const shown = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.height > 0 && r.top >= band.top - 4 && r.bottom <= band.bottom + 4;
+      };
+      // A title page's "continue here" episode wins if it's on screen.
+      const cont = document.querySelector("[data-continue-ep]");
+      const onScreen = cont && pageEls.includes(cont) && shown(cont) ? cont : pageEls.find(shown);
+      (onScreen || pageEls[0] || els[0])?.focus({ preventScroll: true });
       return;
     }
 
